@@ -41,6 +41,15 @@ if [ -n "$tag" ]; then
   cp -R "$tmp"/unpacked/*/. "$site"/
   test -s "$site/index.html"
   test -s "$site/sw.js"
+  # A brotli copy of the wasm at the highest quality (about 57 MB instead of the 84 MB that
+  # on-the-fly compression gives): <name>_bg.wasm.br, for the edge to serve to browsers that take
+  # br. The wasm itself stays as it is for everything else. Checked by decompressing it again.
+  command -v brotli >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq brotli >/dev/null; }
+  for wasm in "$site"/*_bg.wasm; do
+    brotli -f -q 11 -w 24 -o "$wasm.br" "$wasm"
+    cmp <(brotli -d -c "$wasm.br") "$wasm"
+    echo "brotli: $(basename "$wasm") $(stat -c %s "$wasm") -> $(stat -c %s "$wasm.br") bytes"
+  done
   # The page that brings designs over from the old address. Only stable: the old address hands them
   # to this origin alone. The page warns about designs newer than the highest format this release reads.
   if [ "$CHANNEL" = stable ]; then

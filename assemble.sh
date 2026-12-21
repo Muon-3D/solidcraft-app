@@ -2,6 +2,42 @@
 # Puts the web build of the current release of $CHANNEL (stable or rc) into <site>.
 set -euo pipefail
 site="${1:?site directory required}"
+mode="${2:-}"
+export SOURCE=Muon-3D/solidcraft
+CHANNEL="${CHANNEL:-stable}"
+
+has_upstream_mark() {
+  [[ -d "$1" ]] && [[ -n "$(find "$1" \( -iname 'solidcraft-mark*' -o -iname 'solidcraft-wordmark*' -o -iname 'solidcraft-lockup*' \) -print -quit)" ]]
+}
+
+validate_build() {
+  local source="$1"
+  test -s "$source/index.html" && test -s "$source/sw.js" &&
+    test -s "$source/manifest.webmanifest" && test -s "$source/muon-cad-mark.svg" &&
+    grep -Eq '<title>Muon CAD</title>' "$source/index.html" &&
+    grep -Eq '"name"[[:space:]]*:[[:space:]]*"Muon CAD"' "$source/manifest.webmanifest" &&
+    ! has_upstream_mark "$source" || {
+      echo "Expected a Muon CAD web build with its manifest, mark and service worker" >&2
+      return 1
+    }
+  # Copying on top of an older deployment must never leave the old mark public.
+  if has_upstream_mark "$site"; then
+    echo "The destination contains an upstream mark. Assemble into a clean directory." >&2
+    return 1
+  fi
+}
+
+if [ "$mode" = --local ]; then
+  source="${3:?local build directory required}"
+  validate_build "$source"
+  mkdir -p "$site"
+  cp -R "$source/." "$site/"
+  exit 0
+fi
+if [ -n "$mode" ]; then
+  echo "Usage: $0 SITE [--local BUILD]" >&2
+  exit 2
+fi
 
 # Version order, newest last: 0.31.0-rc.2 sorts after 0.31.0-rc.1 and before 0.31.0.
 version_sort() { sed 's/-/~/' | sort -V | sed 's/~/-/'; }
@@ -38,24 +74,13 @@ if [ -n "$tag" ]; then
   test -n "$zip"
   (cd "$tmp" && grep -E "[ *]$(basename "$zip")\$" SHA256SUMS.txt | sha256sum --check --strict)
   unzip -q "$zip" -d "$tmp/unpacked"
-  cp -R "$tmp"/unpacked/*/. "$site"/
-  test -s "$site/index.html"
-  test -s "$site/sw.js"
-  # The page that brings designs over from the old address. Only stable: the old address hands them
-  # to this origin alone. The page warns about designs newer than the highest format this release reads.
-  if [ "$CHANNEL" = stable ]; then
-    cp extra/move-designs.html extra/move-designs.js "$site"/
-    reads="$(gh api "repos/$SOURCE/contents/crates/doc/src/format?ref=$tag" --jq '[.[] | select(.name | test("^v[0-9]+$")) | .name[1:] | tonumber] | max // empty' || true)"
-    if [ -n "$reads" ]; then
-      pending="$(gh api "repos/$SOURCE/contents/crates/doc/src/format/pending?ref=$tag" --jq '[.[] | select(.name | endswith(".rs"))] | length' || echo 0)"
-      [ "$pending" -gt 0 ] && reads=$((reads + 1))
-      sed -i "s/data-reads-format=\"\"/data-reads-format=\"$reads\"/" "$site/move-designs.html"
-    fi
-    echo "move page: release reads design formats up to ${reads:-unknown}"
-  fi
+  release_dirs=("$tmp"/unpacked/*)
+  test "${#release_dirs[@]}" -eq 1
+  validate_build "${release_dirs[0]}"
+  cp -R "${release_dirs[0]}/." "$site/"
 else
   cat >"$site/index.html" <<'HTML'
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>SolidCraft release candidate</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:15vh auto;padding:0 16px}</style></head><body><h1>No release candidate right now</h1><p><a href="https://app.solidcraft.io/">Open SolidCraft</a> or <a href="https://solidcraft.io/download/">see the downloads</a>.</p></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Muon CAD release candidate</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:15vh auto;padding:0 16px}</style></head><body><h1>No release candidate right now</h1></body></html>
 HTML
 fi
 if [ "$CHANNEL" = rc ]; then

@@ -1,0 +1,17 @@
+{
+  "name": "@muon-3d/cad",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "bash tests/assemble-local.sh",
+    "test:build": "node tests/verify-build.mjs site ../solidcraft",
+    "test:editor": "node tests/editor.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.62.1"
+  }
+}

@@ -1,9 +1,29 @@
-# solidcraft-app
+# Muon CAD web assembly
 
-Publishes the latest release of the SolidCraft web app at https://app.solidcraft.io/.
+This repository assembles the browser build from the [Muon fork of SolidCraft](https://github.com/Muon-3D/solidcraft).
+The CAD code, build instructions and asset audit live in that checkout.
 
-Nothing is built here. `assemble.sh` takes the web zip attached to the [SolidCraft release](https://github.com/tangency-labs/solidcraft/releases), checks it against `SHA256SUMS.txt`, and deploys it to GitHub Pages. SolidCraft's Pages workflow commits the current stable tag to `release.txt` whenever it changes, which deploys it within minutes; an hourly check is the fallback, or run **Deploy** by hand.
+To assemble a local Trunk release without contacting a remote service:
 
-`extra/move-designs.html` (with its script) is copied in by `assemble.sh` and served at https://app.solidcraft.io/move-designs.html: it brings designs saved in the browser at the old address, docs.solidcraft.io/app/, over to this one. The other half is `packaging/web/transfer` in the SolidCraft repository. A change to it reaches the site at the next release, or by running **Deploy** by hand with *force*.
+```sh
+bash assemble.sh site --local ../solidcraft/dist/web
+node tests/verify-build.mjs site ../solidcraft
+```
 
-The source is in [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft).
+Run the check with Node.js 22 or later and the exact checkout that produced the release.
+It compares the install icons and mark with the source, verifies the offline file digests
+and checks that the Wasm includes the MIT and Apache licences, NOTICE, third-party texts and attribution table.
+For a quick check without a build, run `bash tests/assemble-local.sh`.
+See [local build notes](docs/local-build.md) for the browser tests and memory settings.
+The [editor guide](docs/editor.md) shows the sample and the expected result of a
+round trip through the browser API.
+
+Serve the assembled directory on localhost to exercise browser storage and installation.
+The assembly checks the Muon CAD product title, manifest and mark before copying the build.
+The release path selects a stable release or release candidate from the Muon fork
+and verifies its release checksum before assembly. The source fork must first publish
+a branded release artifact before the existing workflow can publish Muon CAD.
+
+The historical design migration files in `extra/` document the upstream SolidCraft
+origin transition. They are kept in source for reference. Open an exported `.sc`
+file in Muon CAD to move a design between origins.

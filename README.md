@@ -7,7 +7,16 @@ To assemble a local Trunk release without contacting a remote service:
 
 ```sh
 bash assemble.sh site --local ../solidcraft/dist/web
+node tests/verify-build.mjs site ../solidcraft
 ```
+
+Run the check with Node.js 22 or later and the exact checkout that produced the release.
+It compares the install icons and mark with the source, verifies the offline file digests
+and checks that the Wasm includes the MIT and Apache licences, NOTICE, third-party texts and attribution table.
+For a quick check without a build, run `bash tests/assemble-local.sh`.
+See [local build notes](docs/local-build.md) for the browser tests and memory settings.
+The [editor guide](docs/editor.md) shows the sample and the expected result of a
+round trip through the browser API.
 
 Serve the assembled directory on localhost to exercise browser storage and installation.
 The assembly checks the Muon CAD product title, manifest and mark before copying the build.

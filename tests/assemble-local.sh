@@ -21,6 +21,21 @@ if bash assemble.sh "$fixture/site" --local "$fixture/build"; then
 fi
 test ! -e "$fixture/site"
 rm "$fixture/build/solidcraft-mark.svg"
+mkdir "$fixture/build/images"
+touch "$fixture/build/images/solidcraft-mark-512.png"
+if bash assemble.sh "$fixture/site" --local "$fixture/build"; then
+  echo "Expected the assembly to reject nested upstream artwork" >&2
+  exit 1
+fi
+test ! -e "$fixture/site"
+rm "$fixture/build/images/solidcraft-mark-512.png"
+mkdir "$fixture/stale"
+ln -s missing "$fixture/stale/solidcraft-wordmark.svg"
+if bash assemble.sh "$fixture/stale" --local "$fixture/build"; then
+  echo "Expected the assembly to refuse a stale upstream mark" >&2
+  exit 1
+fi
+test ! -e "$fixture/stale/index.html"
 bash assemble.sh "$fixture/site" --local "$fixture/build"
 diff -r "$fixture/build" "$fixture/site"
 echo 'Local assembly rejects upstream branding and copies the Muon CAD build'

@@ -6,16 +6,25 @@ mode="${2:-}"
 export SOURCE=Muon-3D/solidcraft
 CHANNEL="${CHANNEL:-stable}"
 
+has_upstream_mark() {
+  [[ -d "$1" ]] && [[ -n "$(find "$1" \( -iname 'solidcraft-mark*' -o -iname 'solidcraft-wordmark*' -o -iname 'solidcraft-lockup*' \) -print -quit)" ]]
+}
+
 validate_build() {
   local source="$1"
   test -s "$source/index.html" && test -s "$source/sw.js" &&
     test -s "$source/manifest.webmanifest" && test -s "$source/muon-cad-mark.svg" &&
     grep -Eq '<title>Muon CAD</title>' "$source/index.html" &&
     grep -Eq '"name"[[:space:]]*:[[:space:]]*"Muon CAD"' "$source/manifest.webmanifest" &&
-    test ! -e "$source/solidcraft-mark.svg" || {
+    ! has_upstream_mark "$source" || {
       echo "Expected a Muon CAD web build with its manifest, mark and service worker" >&2
       return 1
     }
+  # Copying on top of an older deployment must never leave the old mark public.
+  if has_upstream_mark "$site"; then
+    echo "The destination contains an upstream mark. Assemble into a clean directory." >&2
+    return 1
+  fi
 }
 
 if [ "$mode" = --local ]; then

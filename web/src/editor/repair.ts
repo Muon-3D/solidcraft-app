@@ -52,7 +52,7 @@ export function watchRelease(options: { mount: HTMLElement; wanted: string; rest
     // Said in the frame, where the port reads why the editor did not start.
     const root = frame()?.contentDocument?.documentElement
     if (root && !root.textContent?.includes('failed to start')) {
-      root.innerHTML = '<body><div id="solidcraft_loading">Muon CAD failed to start: its files and the server’s rules do not match. Reload the page to try again.</div></body>'
+      root.innerHTML = '<body><div id="solidcraft_loading">Design failed to start: its files and the server’s rules do not match. Reload the page to try again.</div></body>'
     }
   }
 

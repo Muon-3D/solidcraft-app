@@ -1,0 +1,48 @@
+{
+  "format": "solidcraft-theme/1",
+  "name": "Muon Dark",
+  "order": 10,
+  "provenance": "Muon3D design tokens (glass layer, v0.7.1)",
+  "base": "dark",
+  "requires": 1,
+  "radii": {
+    "radius_sm": 6, "radius_md": 8, "radius_lg": 14, "radius_xl": 18, "control_radius": 8, "sketch_mode_radius": 10
+  },
+  "colors": {
+    "accent": "#80d6d1", "accent_soft": "#2c3a3b", "agent_busy": "#80d6d1", "agent_ok": "#30d158", "app_bar": "#000000", "app_bar_hover": "#f5f5f70f",
+    "app_bar_hover_button": "#f5f5f714", "app_bar_hover_strong": "#f5f5f724", "app_bar_hover_subtle": "#f5f5f70a", "app_bar_separator": "#37373a",
+    "app_bar_tab_active": "#2c2c2e", "app_bar_text": "#f5f5f7", "axis_x": "#ff4245", "axis_y": "#30d158", "axis_z": "#0a84ff", "bend_down": "#ff9230",
+    "bend_up": "#30d158", "body": "#8e8e93", "body_edge": "#2c2c2e", "body_selected": "#86b6b5", "border": "#37373a", "box_crossing": "#30d158",
+    "box_window": "#80d6d1", "card_fill": "#2c2c2e", "chip": "#323236", "construction_geom": "#ff9230", "construction_plane": "#ff923024",
+    "control_border": "#3c3c41", "control_fill": "#323236", "dialog_bg": "#1c1c1e", "dialog_body": "#1c1c1e", "dialog_border": "#37373a",
+    "dialog_footer": "#1c1c1e", "dialog_label": "#f5f5f7", "dialog_rule": "#37373a", "dimension": "#f5f5f7", "dimension_driven": "#98989d",
+    "error": "#ff4245", "field": "#323236", "form_accent": "#80d6d1", "form_dim": "#98989d", "form_error": "#ff4245", "form_error_fill": "#3c2123",
+    "form_fill": "#80d6d1", "form_ink": "#f5f5f7", "form_primary": "#80d6d1", "form_primary_fill": "#80d6d1", "form_soft": "#2c3a3b",
+    "form_success": "#30d158", "form_success_fill": "#1f3526", "form_tab_ink": "#80d6d1", "glyph_bg": "#1c1c1e", "glyph_edge": "#ff4245",
+    "glyph_text": "#ff4245", "grid": "#1e1e20", "grid_major": "#37373a", "hover": "#2a2a2c", "hover_edge": "#f5f5f7", "hover_edge_halo": "#000000",
+    "hover_edge_lit": "#ff9230", "hover_feature_edge": "#30d158", "hover_profile": "#80d6d129", "hover_profile_edge": "#80d6d1", "icon": "#98989d",
+    "interference": "#ff4245", "joint_axis": "#ff9230", "joint_manipulator": "#0a84ff", "logo": ["#80d6d1", "#57bdb8", "#3f9c97"],
+    "manipulator": "#80d6d1", "mesh_accent": "#80d6d1", "mesh_fill": "#80d6d1", "mesh_ink": "#80d6d1", "mesh_soft": "#2c3a3b", "nav_dim": "#98989d",
+    "nav_field": "#323236", "nav_hover": "#2a2a2c", "nav_press": "#323236", "nav_tip": "#1f1f22", "nav_tip_ink": "#f5f5f7",
+    "nav_tip_key_border": "#37373a", "nav_viewport": "#000000", "navigator_border": "#3c3c41", "navigator_face": "#2c2c2e",
+    "navigator_hover": "#2c3a3b", "navigator_text": "#f5f5f7", "on_accent": "#000000", "origin_plane": "#80d6d124", "origin_plane_edge": "#80d6d188",
+    "origin_plane_hover": "#80d6d140", "origin_point": "#98989d", "overlay": "#1c1c1e", "panel": "#1c1c1e", "panel_header": "#2c2c2e",
+    "preview_add": "#30d158", "preview_cut": "#ff424566", "preview_new": "#80d6d1", "preview_sketch": "#8f7cff", "profile_fill": "#80d6d129",
+    "render_accent": "#80d6d1", "render_fill": "#80d6d1", "render_ink": "#80d6d1", "render_soft": "#2c3a3b", "rubber_band": "#80d6d1",
+    "section_cap": "#ff9230", "sel_edge": "#80d6d1", "sel_edge_rim": "#c0eae8", "sel_face": "#86b6b5", "sel_face_kept": "#89a7a9",
+    "sel_profile": "#3a605e", "sel_profile_edge": "#80d6d1", "sel_vertex": "#80d6d1", "selected_bg": "#2c3a3b", "selected_ink": "#f5f5f7",
+    "sheet_fill": "#80d6d1", "sheet_ink": "#80d6d1", "sheet_soft": "#2c3a3b", "sketch": "#80d6d1", "sketch_accent": "#80d6d1",
+    "sketch_centerline": "#98989d", "sketch_conflict": "#ff4245", "sketch_construction": "#ff9230", "sketch_fixed": "#f5f5f7",
+    "sketch_group": "#8f7cff", "sketch_halo": "#000000", "sketch_ink": "#80d6d1", "sketch_locked": "#30d158", "sketch_lost": "#ff4245",
+    "sketch_point": "#f5f5f7", "sketch_point_free": "#80d6d1", "sketch_projected": "#8f7cff", "sketch_soft": "#2c3a3b", "surface_accent": "#80d6d1",
+    "surface_fill": "#80d6d1", "surface_ink": "#80d6d1", "surface_soft": "#2c3a3b", "tab_on_fill_dark": "#000000", "text": "#f5f5f7",
+    "text_dim": "#98989d", "timeline": "#1c1c1e", "timeline_item": "#323236", "timeline_item_error": "#3c2123", "timeline_marker": "#f5f5f7",
+    "toolbar": "#1c1c1e", "viewport_bottom": "#000000", "viewport_top": "#000000", "warning": "#ff9230"
+  },
+  "icon_palette": {
+    "ink": "#1c1c1e", "line": "#f5f5f7", "guide": "#98989d", "passive-1": "#f5f5f7", "passive-2": "#98989d", "passive-3": "#636366",
+    "solid": ["#c2ebe9", "#a1e0dd", "#80d6d1"], "surface": ["#c2ebe9", "#a1e0dd", "#80d6d1"], "mesh": ["#c2ebe9", "#a1e0dd", "#80d6d1"],
+    "form": ["#c2ebe9", "#a1e0dd", "#80d6d1"], "sketch": ["#c2ebe9", "#a1e0dd", "#80d6d1"], "constraint": ["#ffbdbe", "#ff8486", "#ff4245"],
+    "construction": ["#ffd9b7", "#ffb878", "#ff9230"]
+  }
+}

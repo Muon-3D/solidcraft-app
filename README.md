@@ -1,4 +1,4 @@
-# Muon CAD web assembly
+# Design web assembly
 
 This repository assembles the browser build from the [Muon fork of SolidCraft](https://github.com/Muon-3D/solidcraft).
 The CAD code, build instructions and asset audit live in that checkout.
@@ -22,14 +22,27 @@ See [local build notes](docs/local-build.md) for the browser tests and memory se
 The [editor guide](docs/editor.md) shows the sample and the expected result of a
 round trip through the browser API.
 
-The assembly checks the Muon CAD product title, manifest and mark before copying the build.
+The product is called Design. The editor build still calls itself Muon CAD: the assembly checks
+that title, manifest and mark (so an unbranded build is refused), then renames the words a person
+reads in them (`brand.mjs`). Text inside the Wasm module keeps the old name until the engine is rebuilt.
 The release path selects a stable release or release candidate from the Muon fork
 and verifies its release checksum before assembly. The source fork must first publish
-a branded release artifact before the existing workflow can publish Muon CAD.
+a branded release artifact before the existing workflow can publish Design.
 
 The historical design migration files in `extra/` document the upstream SolidCraft
 origin transition. They are kept in source for reference. Open an exported `.sc`
-file in Muon CAD to move a design between origins.
+file in Design to move a design between origins.
+
+## Credit and licences
+
+Design is built on [SolidCraft](https://github.com/tangency-labs/solidcraft), an open-source CAD
+by the SolidCraft contributors. Muon3D's version is modified, and is not made or endorsed by them.
+`web/public/licences/` holds copies of the editor's licence texts, shipped with the site and linked
+from About Design; `tests/verify-build.mjs` fails if they differ from the editor's source. SolidCraft's
+name is used only to credit it, and its logo, icon and wordmark are not used (its `LICENSE-BRAND`).
+
+The editor's two colour themes are `web/src/editor/themes/`; the page sends them to the editor.
+A theme chosen in the editor's own preferences is kept until the page's Theme switch is used.
 
 ## The web shell
 

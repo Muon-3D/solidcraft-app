@@ -4,6 +4,7 @@ import {
   type DesignInput, type DesignSnapshot, type DesignState, type EditorCan, type EditorProgress,
   type EditorThemeId, type ShellEditorPort,
 } from './port.ts'
+import { applyLook } from './look.ts'
 
 /** `window.solidcraft` inside the frame. The `host` block and what follows it need Rust task R2. */
 export interface SolidcraftApi {
@@ -36,6 +37,8 @@ const WATCH_MS = 150
  */
 const NO_PAGE_MS = 30_000
 const HEARTBEAT_MS = 5000
+/** For the editor to paint in the new theme, and its own loading screen to fade, before it is shown. */
+export const PAINT_MS = 400
 
 /** What the editor's own loading screen says (apps/solidcraft-web/index.html in the CAD source). */
 export function readLoading(doc: Document | null | undefined, api: unknown): EditorProgress | null {
@@ -79,6 +82,7 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
   let busy = false
   let files = 0
   let wantedTheme: EditorThemeId | null = null
+  let themed: Promise<void> = Promise.resolve()
   let pointer = false
   const activity = new Set<() => void>()
 
@@ -203,15 +207,22 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     ready = true
     watchPointer()
     const { received, total } = progress.peek()
-    set({ phase: 'ready', received: total ?? received, total })
-    if (wantedTheme) applyTheme(wantedTheme).catch(() => {})
-    if (can.push) {
-      unsubscribe = host()!.subscribe!(() => {
-        // The notice may not say what is computing, so ask.
-        port.state().then((state) => { if (mine === generation) emit(state) }, () => {})
-      })
+    const show = () => {
+      if (mine !== generation) return
+      set({ phase: 'ready', received: total ?? received, total })
+      if (can.push) {
+        unsubscribe = host()!.subscribe!(() => {
+          // The notice may not say what is computing, so ask.
+          port.state().then((state) => { if (mine === generation) emit(state) }, () => {})
+        })
+      }
+      poll(mine)
     }
-    poll(mine)
+    if (!wantedTheme) return show()
+    // Said to be ready only once it wears our colours. A theme that fails does not hold it back.
+    set({ phase: 'starting', received: 0, total: null })
+    const painted = () => { timers.setTimeout(show, PAINT_MS) }
+    applyTheme(wantedTheme, false).then(painted, painted)
   }
 
   function emit(state: DesignState) {
@@ -246,14 +257,19 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     )
   }
 
-  async function applyTheme(id: EditorThemeId) {
-    try {
-      await call((app) => app.request('ui.prefs', { theme: id }))
-    } catch (error) {
-      if ((error as EditorError).kind !== 'refused') throw error
-      // A build without the Muon themes keeps its own dark and light.
-      await call((app) => app.request('ui.prefs', { theme: id === 'muon-light' ? 'light' : 'dark' }))
-    }
+  /** One at a time, so a switch made during start lands after it. */
+  function applyTheme(id: EditorThemeId, chosen: boolean) {
+    themed = themed.catch(() => {}).then(async () => {
+      const ask = (params: object) => call((app) => app.request('ui.prefs', params))
+      try {
+        await applyLook(ask, id, chosen)
+      } catch (error) {
+        if ((error as EditorError).kind !== 'refused') throw error
+        // A build that cannot take our themes keeps its own dark and light.
+        await ask({ theme: id === 'muon-light' ? 'light' : 'dark' })
+      }
+    })
+    return themed
   }
 
   function load(url: string) {
@@ -401,8 +417,9 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     },
 
     async theme(id) {
+      const switched = wantedTheme !== null && wantedTheme !== id
       wantedTheme = id
-      if (ready) await applyTheme(id)
+      if (ready) await applyTheme(id, switched)
     },
 
     onActivity(listener) {

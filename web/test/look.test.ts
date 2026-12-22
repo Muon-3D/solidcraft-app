@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { applyLook } from '../src/editor/look.ts'
+import dark from '../src/editor/themes/muon-dark.json'
+import light from '../src/editor/themes/muon-light.json'
+
+const slug = (name: string) => name.toLowerCase().replace(/\s+/g, '-')
+
+/** `ui.prefs` as the editor answers it: importing adds or replaces by id and turns the theme on. */
+function editor(start: { theme?: string; custom_themes?: any[] } = {}) {
+  const prefs = { theme: start.theme ?? 'dark', custom_themes: [...(start.custom_themes ?? [])] }
+  const sent: any[] = []
+  const ask = async (params: any) => {
+    if (Object.keys(params).length) sent.push(params)
+    if (params.theme_import) {
+      const { format: _f, order: _o, provenance: _p, ...theme } = params.theme_import
+      const id = slug(theme.name)
+      const at = prefs.custom_themes.findIndex((entry) => entry.id === id)
+      prefs.custom_themes.splice(at < 0 ? prefs.custom_themes.length : at, at < 0 ? 0 : 1, { ...theme, id })
+      prefs.theme = id
+    }
+    if (params.theme) prefs.theme = params.theme
+    return structuredClone(prefs)
+  }
+  return { prefs, sent, ask }
+}
+const imports = (sent: any[]) => sent.filter((params) => params.theme_import).map((params) => params.theme_import.name)
+const installed = () => [dark, light].map((theme) => ({ ...structuredClone(theme), id: slug(theme.name) }))
+
+describe('our editor themes', () => {
+  it('installs both in a new editor and puts the wanted one on', async () => {
+    const app = editor()
+    await applyLook(app.ask, 'muon-light', false)
+    expect(imports(app.sent)).toEqual(['Muon Dark', 'Muon Light'])
+    expect(app.prefs.theme).toBe('muon-light')
+  })
+
+  it('sends nothing when they are there and on', async () => {
+    const app = editor({ theme: 'muon-dark', custom_themes: installed() })
+    await applyLook(app.ask, 'muon-dark', false)
+    expect(app.sent).toEqual([])
+  })
+
+  it('replaces an older version of ours and keeps the person’s own', async () => {
+    const [old, current] = installed()
+    old!.colors.accent = 'older'
+    const mine = { id: 'mine', name: 'Mine', base: 'dark', colors: {} }
+    const app = editor({ theme: 'muon-dark', custom_themes: [mine, old, current] })
+    await applyLook(app.ask, 'muon-dark', false)
+    expect(imports(app.sent)).toEqual(['Muon Dark'])
+    expect(app.prefs.custom_themes.map((theme) => theme.id)).toEqual(['mine', 'muon-dark', 'muon-light'])
+    expect(app.prefs.custom_themes[1]!.colors.accent).toBe(dark.colors.accent)
+    expect(app.prefs.theme).toBe('muon-dark')
+  })
+
+  it('leaves a theme chosen in the editor at start, and after an update of ours', async () => {
+    for (const theme of ['mine', 'gruvbox-dark']) {
+      const app = editor({ theme })
+      await applyLook(app.ask, 'muon-dark', false)
+      expect(app.prefs.theme).toBe(theme)
+    }
+    const app = editor({ theme: 'light', custom_themes: installed() })
+    await applyLook(app.ask, 'muon-dark', false)
+    expect(app.prefs.theme).toBe('light')
+  })
+
+  it('follows the Theme switch whatever the editor had', async () => {
+    const app = editor({ theme: 'mine', custom_themes: installed() })
+    await applyLook(app.ask, 'muon-light', true)
+    expect(app.prefs.theme).toBe('muon-light')
+  })
+})

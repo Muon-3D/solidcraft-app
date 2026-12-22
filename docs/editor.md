@@ -1,4 +1,4 @@
-# Checking the Muon CAD editor
+# Checking the Design editor
 
 Use the [local build instructions](local-build.md). These reference views show
 the first branded browser release, before applying the Muon theme. They use

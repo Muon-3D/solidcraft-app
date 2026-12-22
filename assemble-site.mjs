@@ -11,6 +11,7 @@ import { dirname, extname, join, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
+import { brandEditor } from './brand.mjs'
 import { COMPRESSED, EDITOR_QUERY, SITES, headersFor } from './site-headers.mjs'
 
 const ICONS = ['muon-cad-32.png', 'muon-cad-256.png', 'muon-cad-512.png']
@@ -57,8 +58,8 @@ export const guard = (editor) => `<script>
     var pair = wanted + ' ' + editor;
     if (sessionStorage.getItem(key) !== pair) { sessionStorage.setItem(key, pair); parent.location.reload(); return; }
   } catch (e) {}
-  document.documentElement.innerHTML = '<head><title>Muon CAD</title></head><body><div id="solidcraft_loading">'
-    + 'Muon CAD failed to start: the page and the editor are from different releases. Reload the page to try again.</div></body>';
+  document.documentElement.innerHTML = '<head><title>Design</title></head><body><div id="solidcraft_loading">'
+    + 'Design failed to start: the page and the editor are from different releases. Reload the page to try again.</div></body>';
   parent.dispatchEvent(new parent.Event('muon-editor-stuck'));
 })();
 </script>`
@@ -70,6 +71,7 @@ function stampEditor(cad) {
   for (const { file, sha256: listed } of build.files) {
     assert.equal(entry(cad, file).sha256, listed, `${file} is not the file build.json lists`)
   }
+  build.files = brandEditor(cad, build.files)
   // Changes with the editor, the page rules or the guard, so a kept copy never outlives any of them.
   const editor = id([build.version, build.files, headersFor('/cad/', { site: SITES.staging }), guard('')])
   const page = join(cad, 'index.html')

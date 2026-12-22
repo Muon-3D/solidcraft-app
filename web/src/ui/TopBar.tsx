@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { PRODUCT_NAME, PRODUCT_SHORT } from '../name.ts'
+import { PRODUCT_NAME } from '../name.ts'
 import type { Session } from '../session.ts'
 import type { Theme } from '../theme.ts'
 import { Button } from './Button.tsx'
@@ -21,7 +21,7 @@ export function TopBar({ session, theme, small, onOpen, settingsOpen, onSettings
     <header class="topbar">
       <button type="button" class="lockup" onClick={session.home} aria-label={`${PRODUCT_NAME} home`}>
         <span class="lockup-line">
-          <span class="wordmark">MUON3D</span><span class="rule" /><span class="product">{PRODUCT_SHORT}</span>
+          <span class="wordmark">MUON3D</span><span class="rule" /><span class="product">{PRODUCT_NAME}</span>
         </span>
       </button>
       {editing && (

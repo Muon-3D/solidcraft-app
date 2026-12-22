@@ -222,7 +222,7 @@ await check('frames: only the listed hosts may frame the editor, and nobody the 
     await page.goto(`${host}/?src=${encodeURIComponent(site.url + path)}`)
     await page.waitForLoadState('load')
     const inner = page.frames()[1]
-    return inner.url().startsWith(site.url) && await inner.title() === 'Muon CAD'
+    return inner.url().startsWith(site.url) && await inner.title() === 'Design'
   }
   try {
     await start('one')

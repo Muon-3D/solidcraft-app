@@ -36,7 +36,7 @@ try {
 
   await page.goto(site.url)
   await newDesign()
-  assert.equal(await editor().title(), 'Muon CAD')
+  assert.equal(await editor().title(), 'Design')
   await run('solid.box', { length: 30, width: 20, height: 10, body_name: 'Plate' })
   await chip('Saved on this device')
   await button('Undo').click()
@@ -49,7 +49,7 @@ try {
   const file = join(work, download.suggestedFilename())
   await download.saveAs(file)
   assert.ok(readFileSync(file).length > 0)
-  await button('Muon CAD home').click()
+  await button('Design home').click()
   await newDesign()
   await page.getByLabel('Design file').setInputFiles(file)
   await bodies(1)

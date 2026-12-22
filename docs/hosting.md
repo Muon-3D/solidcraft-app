@@ -1,4 +1,4 @@
-# Hosting Muon CAD
+# Hosting Design
 
 One folder, one origin:
 
@@ -98,7 +98,7 @@ and has to be added to `uploads` before saving to the Library can work. TLS and 
 
 `.github/workflows/deploy.yml` publishes the editor alone to GitHub Pages, which cannot send these
 headers. It still runs `assemble.sh site`, which is unchanged, and this work does not touch it.
-Publishing Muon CAD means: assemble, copy `site/` to the web host, install the printed block.
+Publishing Design means: assemble, copy `site/` to the web host, install the printed block.
 Disabling the workflow and switching any address are separate operator steps. The live
 `design.muon3d.com` is not changed by anything here.
 

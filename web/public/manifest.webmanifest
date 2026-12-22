@@ -1,12 +1,12 @@
 {
-  "name": "Muon CAD",
-  "short_name": "Muon CAD",
+  "name": "Design",
+  "short_name": "Design",
   "description": "Parametric 3D CAD in your browser.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#101719",
-  "theme_color": "#101719",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "icons": [
     { "src": "/icons/muon-cad-32.png", "sizes": "32x32", "type": "image/png" },
     { "src": "/icons/muon-cad-256.png", "sizes": "256x256", "type": "image/png" },

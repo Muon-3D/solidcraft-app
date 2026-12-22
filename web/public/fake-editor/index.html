@@ -48,7 +48,7 @@
     const busy = { computing: false, inProgress: false, editing: false }
     const knows = setting('computing') !== 'unknown'
     const files = new Map()
-    const prefs = { theme: 'dark', open: null }
+    const prefs = { theme: 'dark', open: null, custom_themes: [] }
     const never = () => new Promise(() => {})
     const answer = (run) => {
       if (mode === 'hang') return never()
@@ -102,8 +102,15 @@
       },
       'ui.render': (p) => { put(p.path, model.picture()); return {} },
       'ui.prefs': (p) => {
+        const upstream = setting('themes') === 'upstream'
+        if (p.theme_import) {
+          if (upstream) throw new Error('unknown preference `theme_import`')
+          const id = p.theme_import.name.toLowerCase().replaceAll(' ', '-')
+          prefs.custom_themes = [...prefs.custom_themes.filter((theme) => theme.id !== id), { ...p.theme_import, id }]
+          p = { ...p, theme: id }
+        }
         if (p.theme) {
-          if (setting('themes') === 'upstream' && !['dark', 'light'].includes(p.theme)) throw new Error('no theme ' + p.theme)
+          if (upstream && !['dark', 'light'].includes(p.theme)) throw new Error('no theme ' + p.theme)
           prefs.theme = p.theme
           document.documentElement.dataset.tone = p.theme.endsWith('light') ? 'light' : 'dark'
         }
@@ -159,7 +166,7 @@
       const part = Math.min(1, (performance.now() - started) / Math.max(1, duration))
       if (load === 'fail' && part > 0.3) {
         bar.hidden = true
-        text.textContent = 'Muon CAD failed to start: the download was interrupted. Reload the page to try again.'
+        text.textContent = 'Design failed to start: the download was interrupted. Reload the page to try again.'
         return
       }
       const shown = load === 'stall' ? Math.min(part, 0.25) : part

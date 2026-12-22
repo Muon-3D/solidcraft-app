@@ -22,9 +22,9 @@ describe('reading the loading element', () => {
   })
   it('reads starting, failed and ready', () => {
     expect(readLoading(page('Starting…'), undefined)?.phase).toBe('starting')
-    expect(readLoading(page('Muon CAD failed to start: network error. Reload the page to try again.'), undefined))
+    expect(readLoading(page('Design failed to start: network error. Reload the page to try again.'), undefined))
       .toMatchObject({ phase: 'failed', error: 'network error' })
-    expect(readLoading(page('Muon CAD failed to start: NoAdapter. A browser with WebGPU or WebGL2 is required.'), {})?.error)
+    expect(readLoading(page('Design failed to start: NoAdapter. A browser with WebGPU or WebGL2 is required.'), {})?.error)
       .toBe('NoAdapter')
     expect(readLoading(page(null), {})?.phase).toBe('ready')
     expect(readLoading(page('Starting…', { done: true }), {})?.phase).toBe('ready')
@@ -52,6 +52,27 @@ function harness(app: Partial<SolidcraftApi>, doc: Document = page(null)) {
 const revision = () => Promise.resolve({ document_id: 'd', revision: 1 })
 
 describe('the frame port', () => {
+  it('is not ready until the editor wears our theme', async () => {
+    let answer = () => {}
+    const sent: any[] = []
+    const { port } = harness({
+      request: (method: string, params: any) => {
+        if (method !== 'ui.prefs') return revision()
+        if (!Object.keys(params).length) return new Promise((done) => { answer = () => done({ theme: 'dark' }) })
+        sent.push(params)
+        return Promise.resolve({})
+      },
+    })
+    void port.theme('muon-dark')
+    port.start()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(port.progress.value.phase).toBe('starting')
+    answer()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(port.progress.value.phase).toBe('ready')
+    expect(sent.at(-1)).toEqual({ theme: 'muon-dark' })
+  })
+
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
@@ -208,18 +229,19 @@ describe('the frame port', () => {
   })
 
   it('uses the built-in theme where the build has no Muon theme', async () => {
-    const themes: string[] = []
+    const sent: any[] = []
     const { port } = harness({
       request: async (method: string, params: any) => {
         if (method !== 'ui.prefs') return revision()
-        themes.push(params.theme)
-        if (params.theme.startsWith('muon')) throw new Error('no such theme')
-        return {}
+        if (params.theme_import) throw new Error('unknown preference')
+        if (params.theme) sent.push(params.theme)
+        return { theme: 'dark' }
       },
     })
     await port.theme('muon-light')
     port.start()
-    await vi.advanceTimersByTimeAsync(200)
-    expect(themes).toEqual(['muon-light', 'light'])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sent).toEqual(['light'])
+    expect(port.progress.value.phase).toBe('ready')
   })
 })

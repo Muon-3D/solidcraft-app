@@ -52,8 +52,8 @@ export function EditorCover({ session, small }: { session: Session; small: boole
   if (progress.phase === 'ready' && !waiting) return null
   return (
     <div class="cover">
+      <Loading screen progress={progress} onRetry={() => session.reopen()} />
       {waiting && <h2>{waiting.label} when the editor is ready</h2>}
-      <Loading progress={progress} onRetry={() => session.reopen()} />
     </div>
   )
 }

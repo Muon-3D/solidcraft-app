@@ -86,10 +86,10 @@ export function makeEditor(folder, { version = '0.0.0-standin', padding = 4e6 } 
 export function makeShell(folder) {
   rmSync(folder, { recursive: true, force: true })
   mkdirSync(join(folder, 'assets'), { recursive: true })
-  writeFileSync(join(folder, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><title>Muon CAD</title></head><body><script src="/assets/index-AAAAAAAA.js"></script></body></html>\n')
+  writeFileSync(join(folder, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><title>Design</title></head><body><script src="/assets/index-AAAAAAAA.js"></script></body></html>\n')
   writeFileSync(join(folder, 'assets/index-AAAAAAAA.js'), 'console.log(1)\n')
   writeFileSync(join(folder, 'theme-init.js'), '// theme\n')
-  writeFileSync(join(folder, 'manifest.webmanifest'), '{"name":"Muon CAD"}\n')
+  writeFileSync(join(folder, 'manifest.webmanifest'), '{"name":"Design"}\n')
   copyFileSync(from('web/public/sw.js'), join(folder, 'sw.js'))
 }
 

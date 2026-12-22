@@ -36,11 +36,15 @@ export async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+/** What is known about a draft beside its design. Changed with `patch`, never by a write of bytes. */
+export type DraftPatch = Partial<Pick<Draft, 'owner' | 'item' | 'base' | 'cloud' | 'pending' | 'conflict'>>
+
 export type StoreErrorKind =
   | 'quota' // out of space
   | 'unavailable' // this browser will not keep anything
   | 'elsewhere' // somebody else wrote this draft since it was read here
   | 'damaged' // no copy can be read
+  | 'outdated' // a newer version of this page changed the storage
   | 'failed'
 
 export class StoreError extends Error {

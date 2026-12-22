@@ -13,8 +13,11 @@ export interface TabLocks {
   held(id: string): boolean
   /** Asks the holding tab to write and let go. */
   takeOver(id: string): Promise<Takeover>
-  /** `handler` writes the design and resolves true if it may be given away. */
-  onTakeover(handler: (id: string) => Promise<boolean>): void
+  /**
+   * `handler` writes the design and resolves true if it may be given away. It asks `stillWanted`
+   * before closing anything: the other tab may have stopped waiting meanwhile.
+   */
+  onTakeover(handler: (id: string, stillWanted: () => Promise<boolean>) => Promise<boolean>): void
   close(): void
 }
 
@@ -42,7 +45,14 @@ export function createTabLocks({
   const releases = new Map<string, () => void>()
   /** Settles when the browser has really let go, which is a moment after `release`. */
   const done = new Map<string, Promise<void>>()
-  let handler: ((id: string) => Promise<boolean>) | null = null
+  let handler: Parameters<TabLocks['onTakeover']>[0] | null = null
+
+  /** Whether a tab is in line for the lock now. A request that was given up is not. */
+  async function wanted(id: string) {
+    if (!locks) return true
+    const { pending = [] } = await locks.query()
+    return pending.some((lock) => lock.name === lockName(id))
+  }
 
   /** Keeps the lock until `release`. Resolves once it is known whether it was granted. */
   function request(id: string, options: RequestOptions): Promise<boolean> {
@@ -70,7 +80,9 @@ export function createTabLocks({
 
   const asked = async ({ data }: { data: Message }) => {
     if (data?.type !== 'takeover' || !releases.has(data.id)) return
-    const give = handler ? await handler(data.id).catch(() => false) : false
+    // A tab waking late finds messages nobody is waiting on any more.
+    if (!(await wanted(data.id))) return
+    const give = handler ? await handler(data.id, () => wanted(data.id)).catch(() => false) : false
     if (give) release(data.id)
     else channel.postMessage({ type: 'refused', id: data.id } satisfies Message)
   }

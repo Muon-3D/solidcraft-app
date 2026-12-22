@@ -29,12 +29,16 @@ export function browser() {
     })
   }
 
+  async function query() {
+    return { held: [...held].map((name) => ({ name })), pending: queue.map(({ name }) => ({ name })) }
+  }
+
   return {
     tab(): { locks: LockManager; channel: Channel } {
       const listeners = new Set<(event: { data: any }) => void>()
       channels.add(listeners)
       return {
-        locks: { request } as unknown as LockManager,
+        locks: { request, query } as unknown as LockManager,
         channel: {
           postMessage(data) {
             for (const other of channels) {

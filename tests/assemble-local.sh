@@ -44,8 +44,21 @@ mkdir -p "$fixture/site/classic"
 echo old >"$fixture/site/classic/index.html"
 assemble "$fixture/site"
 test "$(cat "$fixture/site/classic/index.html")" = old
-# Only the three stamped files differ from the build.
-diff -r -x '*.br' -x '*.gz' -x index.html -x sw.js -x build.json -x compute-worker.js "$fixture/build" "$fixture/site/cad"
+# Only the stamped and renamed files differ from the build.
+diff -r -x '*.br' -x '*.gz' -x index.html -x sw.js -x build.json -x compute-worker.js -x manifest.webmanifest -x muon-cad-mark.svg "$fixture/build" "$fixture/site/cad"
+grep -q '<title>Design</title>' "$fixture/site/cad/index.html"
+grep -q '"name":"Design"' "$fixture/site/cad/manifest.webmanifest"
+! grep -q 'Muon CAD' "$fixture/site/cad/index.html" "$fixture/site/cad/manifest.webmanifest" "$fixture/site/cad/muon-cad-mark.svg"
+# An editor published alone is renamed too, and its offline list stays true.
+cp -R "$fixture/build" "$fixture/alone"
+node brand.mjs "$fixture/alone"
+node -e '
+  const { readFileSync } = require("node:fs"), { createHash } = require("node:crypto"), at = (f) => process.argv[1] + "/" + f
+  const { files } = JSON.parse(readFileSync(at("build.json")))
+  for (const { file, sha256 } of files) if (createHash("sha256").update(readFileSync(at(file))).digest("hex") !== sha256) throw new Error(file)
+  if (!readFileSync(at("sw.js"), "utf8").includes("FILES = " + JSON.stringify(files) + ";")) throw new Error("sw.js")
+' "$fixture/alone"
 grep -q '<meta name="muon-editor" content="[0-9a-f]\{16\}">' "$fixture/site/index.html"
+grep -q '<meta name="muon-editor-mb" content="[0-9]\+">' "$fixture/site/index.html"
 grep -q '/\* @build \*/ const RELEASE = "[0-9a-f]\{16\}"' "$fixture/site/sw.js"
 echo 'Local assembly rejects upstream branding and puts the shell at / and the editor at /cad/'

@@ -139,7 +139,7 @@ await check('open a file, and keep the design when one does not open', async (pa
 })
 
 await check('real progress from the loading element, and a queued choice', async (page) => {
-  const line = page.getByText(/Getting the editor ready · \d+ of 93 MB/)
+  const line = page.getByText(/Getting Design ready · \d+%/)
   await line.waitFor()
   const bar = page.getByRole('progressbar', { name: 'Editor download' })
   const first = Number(await bar.getAttribute('value'))
@@ -162,14 +162,14 @@ await check('the editor fails to start', async (page) => {
 }, { storage: { load: 'fail', ms: '600' } })
 
 await check('the editor hangs while loading: the shell stays usable', async (page) => {
-  await page.getByText(/Getting the editor ready · 23 of 93 MB/).waitFor()
+  await page.getByText(/Getting Design ready · 25%/).waitFor()
   await button(page, 'Settings').click()
   await page.getByRole('complementary', { name: 'Settings' }).waitFor()
   await page.keyboard.press('Escape')
   await page.getByRole('complementary', { name: 'Settings' }).waitFor({ state: 'detached' })
   await button(page, 'New design').click()
   await page.getByText(/when the editor is ready/).waitFor()
-  await button(page, 'Muon CAD home').click()
+  await button(page, 'Design home').click()
   await button(page, 'Open a file').waitFor()
 }, { storage: { load: 'stall', ms: '1000' } })
 
@@ -274,7 +274,7 @@ await check('storage cleared while open: said, and the open design written again
   }))
   await page.getByText(/storage was cleared.*is being saved again/).waitFor({ timeout: 15_000 })
   await chip(page, 'Saved on this device')
-  await button(page, 'Muon CAD home').click()
+  await button(page, 'Design home').click()
   await card(page, 'Untitled').waitFor()
 })
 
@@ -333,12 +333,11 @@ await check('the theme is set before first paint and reaches the editor', async 
   await page.waitForFunction(() => document.querySelector('iframe.editor-frame').contentWindow.fake.prefs.open === 'General')
 }, { theme: 'light' })
 
-await check('small screen: home works, the editor is not loaded', async (page) => {
-  await button(page, 'New design').click()
-  await page.getByRole('heading', { name: 'Open this on a computer to edit' }).waitFor()
+await check('small screen: home says to use a computer, the editor is not loaded', async (page) => {
+  await page.getByText('Open this on a computer to edit.').waitFor()
+  assert.equal(await button(page, 'New design').count(), 0)
+  assert.equal(await button(page, 'Open a file').count(), 0)
   assert.equal(await page.locator('iframe').count(), 0)
-  await button(page, 'Back to home').click()
-  await button(page, 'Open a file').waitFor()
 }, { width: 390, height: 844 })
 
 // The built shell, served as files: no inline script, no fake editor, and /cad/ is the editor.
@@ -350,7 +349,7 @@ if (existsSync(join(web, 'dist/index.html')) && (!only || only.test('built shell
   try {
     const html = readFileSync(join(web, 'dist/index.html'), 'utf8')
     assert.ok(!/<script(?![^>]*\ssrc=)[^>]*>/.test(html), 'inline script in the built page')
-    assert.ok(html.includes('<title>Muon CAD</title>'))
+    assert.ok(html.includes('<title>Design</title>'))
     assert.ok(!existsSync(join(web, 'dist/fake-editor')), 'the fake editor shipped')
     await page.goto(site.url)
     await button(page, 'New design').waitFor()
@@ -383,7 +382,7 @@ if (shots) {
       await addBody(page)
       await page.getByText('This browser is out of space.').waitFor()
       await every('full-disk')
-      await button(page, 'Muon CAD home').click()
+      await button(page, 'Design home').click()
       await every('full-disk-home')
       await button(page, 'New design').click()
       await page.getByRole('dialog', { name: 'Untitled is not saved' }).waitFor()
@@ -407,7 +406,7 @@ if (shots) {
       }
       await other.close()
 
-      await button(page, 'Muon CAD home').click()
+      await button(page, 'Design home').click()
       await button(page, 'More for Untitled').click()
       await every('card-menu')
       await page.getByRole('menuitem', { name: 'Earlier copies…' }).click()
@@ -436,12 +435,9 @@ if (shots) {
           await shot(page, 'home')
           await button(page, 'Settings').click()
           await shot(page, 'settings')
-          await page.keyboard.press('Escape')
-          await button(page, 'New design').click()
-          await shot(page, 'editor-small')
           return
         }
-        await page.getByText(/\d+ of 93 MB/).waitFor()
+        await page.getByText(/Getting Design ready · \d+%/).waitFor()
         await page.waitForTimeout(1200)
         await shot(page, 'home-loading')
         await button(page, 'New design').click()
@@ -452,7 +448,7 @@ if (shots) {
         await shot(page, 'editor-editing')
         await chip(page, 'Saved on this device')
         await shot(page, 'editor')
-        await button(page, 'Muon CAD home').click()
+        await button(page, 'Design home').click()
         await shot(page, 'home-open-design')
         await card(page, 'Untitled').click()
         await button(page, 'Settings').click()

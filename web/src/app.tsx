@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from './session.ts'
 import type { Theme } from './theme.ts'
+import { About } from './ui/About.tsx'
 import { Dialog } from './ui/Dialog.tsx'
 import { EditorCover } from './ui/EditorState.tsx'
 import { Home } from './ui/Home.tsx'
@@ -26,6 +27,7 @@ function useMedia(query: string) {
 /** `mount` holds the editor frame. It lives outside Preact's tree so a render never reloads it. */
 export function App({ session, theme, mount }: { session: Session; theme: Theme; mount: HTMLElement }) {
   const [settings, setSettings] = useState(false)
+  const [about, setAbout] = useState(false)
   const small = useMedia(SMALL_SCREEN)
   const stage = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -59,9 +61,9 @@ export function App({ session, theme, mount }: { session: Session; theme: Theme;
         <div class="stage">
           {/* Preact puts nothing in here: moving a frame would reload it. */}
           <div ref={stage} />
-          {atHome ? <Home session={session} onOpen={open} small={small} /> : <EditorCover session={session} small={small} />}
+          {atHome ? <Home session={session} onOpen={open} onAbout={() => setAbout(true)} small={small} /> : <EditorCover session={session} small={small} />}
         </div>
-        {settings && <Settings session={session} theme={theme} onClose={() => setSettings(false)} />}
+        {settings && <Settings session={session} theme={theme} onAbout={() => setAbout(true)} onClose={() => setSettings(false)} />}
       </div>
       <input ref={picker} type="file" accept=".sc,.json" hidden aria-label="Design file"
         onChange={(event) => {
@@ -80,6 +82,7 @@ export function App({ session, theme, mount }: { session: Session; theme: Theme;
         </Dialog>
       )}
       <EarlierCopies session={session} />
+      {about && <About onClose={() => setAbout(false)} />}
       <Toast notice={session.notice.value} onClose={() => { session.notice.value = null }} />
     </>
   )

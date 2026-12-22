@@ -11,6 +11,7 @@ import { dirname, extname, join, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
+import { brandEditor } from './brand.mjs'
 import { COMPRESSED, EDITOR_QUERY, SITES, headersFor } from './site-headers.mjs'
 
 const ICONS = ['muon-cad-32.png', 'muon-cad-256.png', 'muon-cad-512.png']
@@ -53,7 +54,7 @@ export const guard = (editor) => `<script>
   try { if (parent !== window) wanted = parent.document.querySelector('meta[name="muon-editor"]').content; } catch (e) {}
   if (!wanted || wanted === editor) return;
   window.stop();
-  document.documentElement.innerHTML = '<head><title>Muon CAD</title></head><body><div id="solidcraft_loading"><p id="solidcraft_progress_text">Loading</p></div></body>';
+  document.documentElement.innerHTML = '<head><title>Design</title></head><body><div id="solidcraft_loading"><p id="solidcraft_progress_text">Loading</p></div></body>';
   parent.dispatchEvent(new parent.Event('muon-editor-stuck'));
 })();
 </script>`
@@ -65,6 +66,7 @@ function stampEditor(cad) {
   for (const { file, sha256: listed } of build.files) {
     assert.equal(entry(cad, file).sha256, listed, `${file} is not the file build.json lists`)
   }
+  build.files = brandEditor(cad, build.files)
   // Changes with the editor, the page rules or the guard, so a kept copy never outlives any of them.
   const editor = id([build.version, build.files, headersFor('/cad/', { site: SITES.staging }), guard('')])
   const page = join(cad, 'index.html')
@@ -90,6 +92,12 @@ function stampEditor(cad) {
 function stampShell(site, shellFiles, editor) {
   const page = join(site, 'index.html')
   writeFileSync(page, addToHead(readFileSync(page, 'utf8'), `<meta name="muon-editor" content="${editor}">`))
+  // What the editor's download really is, for the loading screen.
+  const packed = filesUnder(join(site, 'cad')).find((file) => file.endsWith('_bg.wasm.br'))
+  if (packed) {
+    const megabytes = Math.ceil(statSync(join(site, 'cad', packed)).size / 1e6)
+    writeFileSync(page, addToHead(readFileSync(page, 'utf8'), `<meta name="muon-editor-mb" content="${megabytes}">`))
+  }
   const files = shellFiles.filter((file) => file !== 'sw.js' && !file.endsWith('.txt')).map((file) => entry(site, file))
   const release = id([files, headersFor('/', { site: SITES.staging })])
   const script = join(site, 'sw.js')
@@ -101,8 +109,8 @@ function stampShell(site, shellFiles, editor) {
   return release
 }
 
-async function compress(root) {
-  for (const file of filesUnder(root)) {
+async function compress(root, wanted = () => true) {
+  for (const file of filesUnder(root).filter(wanted)) {
     const path = join(root, file)
     const { size } = statSync(path)
     if (!COMPRESSED.includes(extname(file)) || size < 1024) continue
@@ -138,9 +146,10 @@ export async function assemble(site, build, shell) {
     // A clone where the file system can: the editor is hundreds of megabytes.
     cpSync(build, join(staging, 'cad'), { recursive: true, mode: constants.COPYFILE_FICLONE })
     const editor = stampEditor(join(staging, 'cad'))
+    await compress(join(staging, 'cad'))
     const release = stampShell(staging, shellFiles, editor)
     writeFileSync(join(staging, 'robots.txt'), 'User-agent: *\nDisallow: /\n')
-    await compress(staging)
+    await compress(staging, (file) => !file.startsWith('cad/'))
     mkdirSync(site, { recursive: true })
     for (const name of readdirSync(staging)) renameSync(join(staging, name), join(site, name))
     return { editor, release }

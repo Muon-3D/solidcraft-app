@@ -104,7 +104,7 @@ export function watchRelease(options: ReleaseOptions) {
     line.textContent = text
   }
 
-  const fail = (why: string) => say(`Muon CAD failed to start: ${why}. Reload the page to try again.`)
+  const fail = (why: string) => say(`Design failed to start: ${why}. Reload the page to try again.`)
 
   async function mend() {
     if (tried) return fail('its files and the server’s rules do not match')
@@ -121,7 +121,7 @@ export function watchRelease(options: ReleaseOptions) {
         return location.reload()
       }
     } catch { /* storage may be refused: the person reloads */ }
-    fail('Muon CAD was updated')
+    fail('Design was updated')
   }
 
   // A page whose scripts were refused loads all the same, and has not named itself.

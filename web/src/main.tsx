@@ -49,9 +49,11 @@ if (wanted) {
 }
 // Another tab may have saved or deleted since this list was drawn.
 addEventListener('focus', () => { void session.refresh() })
-const theme = createTheme((id) => { port.theme(id).catch(() => {}) })
+const theme = createTheme((id, chosen) => { port.theme(id, chosen).catch(() => {}) })
 
-render(<App session={session} theme={theme} mount={mount} />, document.getElementById('app')!)
+const root = document.getElementById('app')!
+root.textContent = '' // The name shown while this script loaded.
+render(<App session={session} theme={theme} mount={mount} />, root)
 
 // The page is up; the engine loads behind it, unless the person is saving data or could not use it.
 const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData

@@ -40,7 +40,7 @@ function Storage({ session }: { session: Session }) {
   )
 }
 
-export function Settings({ session, theme, onClose }: { session: Session; theme: Theme; onClose(): void }) {
+export function Settings({ session, theme, onAbout, onClose }: { session: Session; theme: Theme; onAbout(): void; onClose(): void }) {
   // Read the signal so the button follows the editor.
   const ready = session.port.progress.value.phase === 'ready' && session.port.can.prefs
   const usable = ready && session.design.value !== null
@@ -63,11 +63,8 @@ export function Settings({ session, theme, onClose }: { session: Session; theme:
       <Storage session={session} />
       <section>
         <h3>About and licences</h3>
-        <p class="muted small">
-          {PRODUCT_NAME}. Fonts: <a href="/fonts/OFL-Inter.txt" target="_blank" rel="noopener">Inter</a> and{' '}
-          <a href="/fonts/OFL-KronaOne.txt" target="_blank" rel="noopener">Krona One</a>, SIL Open Font License.
-          Interface built with Preact, MIT License. The editor lists its own licences.
-        </p>
+        <Button onClick={onAbout}>About {PRODUCT_NAME}</Button>
+        <p class="muted small">Credits and licences.</p>
       </section>
     </Panel>
   )

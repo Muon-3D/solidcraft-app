@@ -81,9 +81,10 @@ if [ -n "$tag" ]; then
   test "${#release_dirs[@]}" -eq 1
   validate_build "${release_dirs[0]}"
   cp -R "${release_dirs[0]}/." "$site/"
+  node "$(dirname "${BASH_SOURCE[0]}")/brand.mjs" "$site"
 else
   cat >"$site/index.html" <<'HTML'
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Muon CAD release candidate</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:15vh auto;padding:0 16px}</style></head><body><h1>No release candidate right now</h1></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Design release candidate</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:15vh auto;padding:0 16px}</style></head><body><h1>No release candidate right now</h1></body></html>
 HTML
 fi
 if [ "$CHANNEL" = rc ]; then

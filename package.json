@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "bash tests/assemble-local.sh && node tests/headers.mjs",
+    "test": "bash tests/assemble-local.sh && node tests/headers.mjs && node --test tests/brand.test.mjs",
     "assemble": "bash assemble.sh site --local ../solidcraft/dist/web",
     "serve": "node serve.mjs site",
     "test:site": "node tests/site.mjs",

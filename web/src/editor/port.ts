@@ -31,7 +31,8 @@ export interface EditorPort {
   open(input: DesignInput): Promise<DesignState>
   run(command: string, params?: object): Promise<unknown>
   preferences(page?: string): Promise<void>
-  theme(id: EditorThemeId): Promise<void>
+  /** `chosen`: the person pressed the switch, so it may replace a theme they picked in the editor. */
+  theme(id: EditorThemeId, chosen?: boolean): Promise<void>
   onChange(listener: (state: DesignState) => void): () => void
 }
 

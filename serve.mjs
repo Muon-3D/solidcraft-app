@@ -116,5 +116,5 @@ export async function serve(directory, { port = 0, host = '127.0.0.1', site = SI
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [directory = 'site', port = '8080', host = '127.0.0.1'] = process.argv.slice(2)
   const site = await serve(directory, { port: Number(port), host })
-  console.log('Muon CAD on ' + site.url)
+  console.log('Design on ' + site.url)
 }

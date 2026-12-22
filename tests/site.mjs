@@ -219,7 +219,8 @@ await check('a narrow window gets the new shell without the editor', async (page
   await page.setViewportSize({ width: 390, height: 844 })
   await deploy('two')
   await page.reload()
-  await button(page, 'New design').waitFor()
+  // A narrow window has no modelling, so its start page offers no New design.
+  await page.getByText('Make this window wider to edit.').waitFor()
   assert.notEqual(await wanted(page), before)
   assert.equal(await page.locator('iframe').count(), 0)
 })
@@ -287,7 +288,7 @@ await check('an old shell never runs a new editor', async (page) => {
   page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) loads += 1 })
   await page.goto(site.url)
   await page.getByRole('heading', { name: "The editor couldn't start" }).waitFor({ timeout: 30_000 })
-  await page.getByText(/Muon CAD was updated/).waitFor()
+  await page.getByText(/Design was updated/).waitFor()
   assert.equal(await editor(page).evaluate(() => typeof window.solidcraft), 'undefined')
   assert.equal(loads, 2, 'one reload, not a loop')
   await deploy('two')
@@ -307,7 +308,7 @@ await check('frames: only the listed hosts may frame the editor, and nobody the 
     await page.goto(`${host}/?src=${encodeURIComponent(site.url + path)}`)
     await page.waitForLoadState('load')
     const inner = page.frames()[1]
-    return inner.url().startsWith(site.url) && await inner.title() === 'Muon CAD'
+    return inner.url().startsWith(site.url) && await inner.title() === 'Design'
   }
   try {
     await start('one')

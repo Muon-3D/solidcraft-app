@@ -172,37 +172,122 @@ await check('a release kept under the old policy is repaired by the page, and dr
   await design(page)
 })
 
-await check('a slow download after a release: the old pair keeps working, then the new one takes over', async (page) => {
+/** Opens the home page's request before the editor is ready: a new design, or a picked file. */
+const ask = {
+  'New design': (page) => button(page, 'New design').click(),
+  'a picked file': (page) => page.getByLabel('Design file').setInputFiles({
+    name: 'Part.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ 'muon-fake-design': 1, name: 'Part', bodies: ['A'] })),
+  }),
+}
+for (const [what, request] of Object.entries(ask)) {
+  await check(`an update that downloads in seconds keeps what was asked for: ${what}`, async (page) => {
+    await start('one')
+    await page.goto(site.url)
+    await design(page)
+    await kept(page)
+    await deploy('two', { delay: (url) => (url.endsWith('_bg.wasm') ? 8000 : 0) })
+    // Not 'load', which waits for the editor's frame: the request is made while it is still on its way.
+    await page.goto(site.url, { waitUntil: 'domcontentloaded' })
+    await request(page)
+    await running(page, 'two')
+    await button(page, what === 'New design' ? 'Design Untitled' : 'Design Part').waitFor({ timeout: 15_000 })
+    // And nothing reloads the page from under it afterwards.
+    await page.waitForTimeout(2000)
+    assert.equal(await page.locator('.save-state').count(), 1)
+  })
+}
+
+await check('a slow download after a release: the wait ends on the new editor, with the request kept', async (page) => {
+  await start('one')
+  await page.goto(site.url)
+  await design(page)
+  await kept(page)
+  // Longer than the editor's worker waits (20 s) before it starts its kept copy.
+  await deploy('two', { delay: (url) => (url.endsWith('_bg.wasm') ? 35_000 : 0) })
+  await page.goto(site.url, { waitUntil: 'domcontentloaded' })
+  await button(page, 'New design').click()
+  await running(page, 'two')
+  await button(page, 'Design Untitled').waitFor()
+})
+
+await check('a narrow window gets the new shell without the editor', async (page) => {
   await start('one')
   await page.goto(site.url)
   await design(page)
   await kept(page)
   const before = await wanted(page)
-  // Longer than the editor's worker waits (20 s) before it starts its kept copy.
-  await deploy('two', { delay: (url) => (url.endsWith('_bg.wasm') ? 35_000 : 0) })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await deploy('two')
   await page.reload()
-  await running(page, 'one')
-  assert.equal(await wanted(page), before)
+  await button(page, 'New design').waitFor()
+  assert.notEqual(await wanted(page), before)
+  assert.equal(await page.locator('iframe').count(), 0)
+})
+
+const addBody = async (page, count) => {
+  const frame = page.frameLocator('iframe.editor-frame')
+  await frame.getByRole('button', { name: 'Add body' }).click()
+  await frame.getByText(`${count} bodies`).waitFor()
+}
+
+await check('two tabs through an ordinary update: the open one keeps working', async (page, verify) => {
+  await start('one')
+  await page.goto(site.url)
   await design(page)
-  await until(() => page.evaluate(async () => {
+  await kept(page)
+  await deploy('two')
+  const other = await page.context().newPage()
+  await other.goto(site.url)
+  await running(other, 'two')
+  await design(other)
+  await kept(other)
+  await addBody(page, 2)
+  assert.equal(await editor(page).evaluate(() => fetch('model.js').then((response) => response.status)), 200)
+  await page.reload()
+  await running(page, 'two')
+  verify()
+})
+
+await check('a repair with a second tab open: that tab works on, and both still work offline', async (page) => {
+  await start('one')
+  await page.goto(site.url)
+  await design(page)
+  await kept(page)
+  const other = await page.context().newPage()
+  await deploy('two', { policy: editorHashes(releases.one) })
+  await other.goto(site.url)
+  await until(() => other.evaluate(async () => {
     for (const name of await caches.keys()) {
       if (name.includes('0.0.0-two') && await caches.match(new URL('cad/build-complete', location.href).href, { cacheName: name })) return true
     }
     return false
-  }), 'the second release to finish downloading', 90_000)
-  await page.reload()
-  await running(page, 'two')
-  assert.notEqual(await wanted(page), before)
+  }), 'the second release to be kept', 60_000)
+  await deploy('two')
+  await other.reload()
+  await running(other, 'two')
+  await addBody(page, 2)
+  assert.equal(await editor(page).evaluate(() => fetch('model.js').then((response) => response.status)), 200)
+  // The new editor page registers its release's worker, which retires the old release's cache.
+  await until(() => other.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      if (name.includes('0.0.0-one') && !await caches.match(new URL('cad/build-retired', location.href).href, { cacheName: name })) return false
+    }
+    return true
+  }), 'the new worker to take over', 60_000)
+  await site.close()
+  await other.reload()
+  await running(other, 'two')
+  await design(other)
 })
 
 await check('an old shell never runs a new editor', async (page) => {
   await start('mixed')
   let loads = 0
-  // Not 'load': the editor asks for the reload before the first page has finished loading.
+  // Not 'load': the editor may ask for the reload before the first page has finished loading.
   page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) loads += 1 })
   await page.goto(site.url)
   await page.getByRole('heading', { name: "The editor couldn't start" }).waitFor({ timeout: 30_000 })
-  await page.getByText(/different releases/).waitFor()
+  await page.getByText(/Design was updated/).waitFor()
   assert.equal(await editor(page).evaluate(() => typeof window.solidcraft), 'undefined')
   assert.equal(loads, 2, 'one reload, not a loop')
   await deploy('two')

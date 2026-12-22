@@ -16,9 +16,6 @@ const mount = document.createElement('div')
 mount.className = 'editor-mount'
 
 const port = createFrameEditor({ url: __EDITOR_URL__, compatibilityUrl: __EDITOR_COMPAT_URL__, mount })
-// Named by the assembly; a shell on its own has none.
-const wanted = document.querySelector<HTMLMetaElement>('meta[name="muon-editor"]')?.content
-if (wanted) watchRelease({ mount, wanted, restart: () => port.restart() })
 const small = () => matchMedia(SMALL_SCREEN).matches
 const hidden = signal(document.visibilityState === 'hidden')
 document.addEventListener('visibilitychange', () => { hidden.value = document.visibilityState === 'hidden' })
@@ -41,6 +38,15 @@ const session = createSession(port, {
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
   },
 })
+// Named by the assembly; a shell on its own has none.
+const wanted = document.querySelector<HTMLMetaElement>('meta[name="muon-editor"]')?.content
+if (wanted) {
+  watchRelease({
+    mount, wanted, restart: () => port.restart(),
+    // Nothing that a reload of the page would lose.
+    idle: () => session.pending.peek() === null && !session.dirty.peek(),
+  })
+}
 // Another tab may have saved or deleted since this list was drawn.
 addEventListener('focus', () => { void session.refresh() })
 const theme = createTheme((id) => { port.theme(id).catch(() => {}) })

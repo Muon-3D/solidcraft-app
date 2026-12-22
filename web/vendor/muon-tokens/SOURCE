@@ -1,0 +1,10 @@
+Vendored by scripts/sync-tokens.mjs. Do not edit these files here.
+repository: Muon-3D/muon3d-design-system
+commit: 12c1cf5f27e99ccf085c00076c07a03b0672f3d5
+files:
+  web/tokens/tokens.css
+  web/tokens/glass.css
+  web/fonts/inter-variable-latin-opsz.woff2
+  web/fonts/krona-one-latin-400-normal.woff2
+  web/fonts/OFL-Inter.txt
+  web/fonts/OFL-KronaOne.txt

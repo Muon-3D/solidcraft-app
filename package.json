@@ -9,7 +9,12 @@
   "scripts": {
     "test": "bash tests/assemble-local.sh",
     "test:build": "node tests/verify-build.mjs site ../solidcraft",
-    "test:editor": "node tests/editor.mjs"
+    "test:editor": "node tests/editor.mjs",
+    "dev": "npm --prefix web run dev",
+    "build:web": "npm --prefix web run build",
+    "test:web": "npm --prefix web run typecheck && npm --prefix web test",
+    "test:web:browser": "npm --prefix web run test:browser",
+    "budget": "npm --prefix web run budget"
   },
   "devDependencies": {
     "playwright-core": "1.62.1"

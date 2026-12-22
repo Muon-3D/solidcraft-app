@@ -27,3 +27,23 @@ a branded release artifact before the existing workflow can publish Muon CAD.
 The historical design migration files in `extra/` document the upstream SolidCraft
 origin transition. They are kept in source for reference. Open an exported `.sc`
 file in Muon CAD to move a design between origins.
+
+## The web shell
+
+`web/` holds the page around the editor: the top bar, the home screen and the
+port that drives the editor in its frame. In development it frames a stand-in
+editor, so it needs no Wasm build.
+
+```sh
+npm ci --ignore-scripts            # playwright-core, for the browser checks
+npm --prefix web ci
+npm run dev                        # loopback only
+npm run test:web                   # types and unit tests
+npm run test:web:browser           # flows in Chrome; add `-- <folder>` for screenshots
+npm run build:web && npm run budget
+```
+
+`CAD_BUILD=../solidcraft/dist/web npm run dev` serves a local editor build at
+`/cad/` in place of the stand-in. Designs are not yet kept in the browser.
+`npm --prefix web run sync-tokens` refreshes the design system's tokens and fonts
+and records the commit they came from.

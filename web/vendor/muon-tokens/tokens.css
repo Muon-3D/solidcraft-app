@@ -1,0 +1,168 @@
+/* ==========================================================================
+   Muon3D design tokens
+   Every value the design system uses is declared here as a CSS custom
+   property. Light is the default; `[data-theme="dark"]` flips the semantic
+   layer. The primitive ramps never change between themes.
+
+   Generated from tokens/*.json by scripts/build.mjs. Do not edit it here.
+   ========================================================================== */
+
+:root {
+  /* --- primitive: brand teal ------------------------------------------ */
+  --m3d-teal-100: #e4f6f5;
+  --m3d-teal-200: #c2ebe9;
+  --m3d-teal-300: #a1e0dd;
+  --m3d-teal-400: #80d6d1; /* company accent */
+  --m3d-teal-500: #57bdb8; /* the light accent before D-112; the light accent is #2e8580 since v0.7.0 (Control parity) */
+  --m3d-teal-600: #3f9c97;
+  --m3d-teal-700: #2e7773;
+  --m3d-teal-800: #1f5250;
+
+  /* --- primitive: ink ------------------------------------------------- */
+  --m3d-white: #ffffff;
+  --m3d-ink-050: #f2f5f5;
+  --m3d-ink-100: #dde3e3;
+  --m3d-ink-200: #b8c2c3;
+  --m3d-ink-300: #8c989a;
+  --m3d-ink-400: #5a6668;
+  --m3d-ink-500: #3a4547;
+  --m3d-ink-600: #2b3739;
+  --m3d-ink-700: #1f2a2d;
+  --m3d-ink-800: #182123;
+  --m3d-ink-900: #101719; /* dark background */
+
+  /* --- primitive: status ---------------------------------------------- */
+  --m3d-green-400: #57c08a;
+  --m3d-green-600: #359062;
+  --m3d-amber-400: #e8b04b;
+  --m3d-amber-600: #b3822a;
+  --m3d-red-400: #e5695f;
+  --m3d-red-600: #c04138;
+
+  /* --- typography ----------------------------------------------------- */
+  --m3d-font-display: 'Krona One', 'Montserrat', 'Helvetica Neue', Arial, sans-serif;
+  --m3d-font-sans: 'Montserrat', 'Helvetica Neue', Arial, sans-serif;
+  --m3d-font-mono: ui-monospace, 'SFMono-Regular', 'Menlo', 'Consolas', monospace;
+
+  --m3d-text-2xs: 0.6875rem; /* 11px */
+  --m3d-text-xs: 0.75rem;    /* 12px */
+  --m3d-text-sm: 0.875rem;   /* 14px */
+  --m3d-text-md: 1rem;       /* 16px */
+  --m3d-text-lg: 1.125rem;   /* 18px */
+  --m3d-text-xl: 1.375rem;   /* 22px */
+  --m3d-text-2xl: 1.75rem;   /* 28px */
+  --m3d-text-3xl: 2.25rem;   /* 36px */
+  --m3d-text-4xl: 3rem;      /* 48px */
+  --m3d-text-5xl: 4rem;      /* 64px */
+  --m3d-text-6xl: 5rem;      /* 80px */
+
+  --m3d-weight-regular: 400;
+  --m3d-weight-medium: 500;
+  --m3d-weight-semibold: 600;
+  --m3d-weight-bold: 700;
+  --m3d-weight-black: 800;
+
+  --m3d-leading-tight: 1.1;
+  --m3d-leading-snug: 1.25;
+  --m3d-leading-normal: 1.5;
+  --m3d-leading-relaxed: 1.65;
+
+  --m3d-tracking-display: 0.01em;
+  --m3d-tracking-eyebrow: 0.14em;
+  --m3d-tracking-caps: 0.06em;
+  --m3d-tracking-normal: 0;
+
+  /* --- spacing (4px base) --------------------------------------------- */
+  --m3d-space-1: 0.25rem;
+  --m3d-space-2: 0.5rem;
+  --m3d-space-3: 0.75rem;
+  --m3d-space-4: 1rem;
+  --m3d-space-5: 1.25rem;
+  --m3d-space-6: 1.5rem;
+  --m3d-space-8: 2rem;
+  --m3d-space-10: 2.5rem;
+  --m3d-space-12: 3rem;
+  --m3d-space-16: 4rem;
+  --m3d-space-20: 5rem;
+  --m3d-space-24: 6rem;
+
+  /* --- radius: the brand is round ------------------------------------- */
+  --m3d-radius-xs: 6px;
+  --m3d-radius-sm: 10px;
+  --m3d-radius-md: 14px;
+  --m3d-radius-lg: 20px;
+  --m3d-radius-xl: 28px;
+  --m3d-radius-2xl: 36px;
+  --m3d-radius-pill: 999px;
+
+  /* --- elevation ------------------------------------------------------ */
+  --m3d-shadow-sm: 0 1px 2px rgba(16, 23, 25, 0.06), 0 1px 3px rgba(16, 23, 25, 0.05);
+  --m3d-shadow-md: 0 4px 12px rgba(16, 23, 25, 0.08), 0 2px 4px rgba(16, 23, 25, 0.05);
+  --m3d-shadow-lg: 0 12px 32px rgba(16, 23, 25, 0.12), 0 4px 8px rgba(16, 23, 25, 0.06);
+
+  /* --- motion --------------------------------------------------------- */
+  --m3d-duration-fast: 120ms;
+  --m3d-duration-base: 200ms;
+  --m3d-ease: cubic-bezier(0.2, 0, 0.2, 1);
+
+  /* --- semantic: light (default) -------------------------------------- */
+  --m3d-bg: var(--m3d-white);
+  --m3d-surface-1: #f7f9f9;
+  --m3d-surface-2: #eef2f2;
+  --m3d-surface-raised: var(--m3d-white);
+
+  --m3d-border: #e1e7e7;
+  --m3d-border-strong: #c7d0d0;
+
+  --m3d-text: var(--m3d-ink-900);
+  --m3d-text-muted: var(--m3d-ink-400);
+  --m3d-text-subtle: var(--m3d-ink-300);
+  --m3d-text-inverse: var(--m3d-white);
+
+  --m3d-accent: #2e8580;
+  --m3d-accent-hover: #43918d;
+  --m3d-accent-contrast: #000000;
+  --m3d-accent-soft: var(--m3d-teal-100);
+  --m3d-accent-border: var(--m3d-teal-300);
+  --m3d-accent-text: #19706b;
+
+  --m3d-success: var(--m3d-green-600);
+  --m3d-warning: var(--m3d-amber-600);
+  --m3d-danger: var(--m3d-red-600);
+
+  --m3d-focus: #19706b;
+  --m3d-overlay: rgba(16, 23, 25, 0.55);
+}
+
+[data-theme='dark'] {
+  --m3d-bg: var(--m3d-ink-900);
+  --m3d-surface-1: var(--m3d-ink-800);
+  --m3d-surface-2: var(--m3d-ink-700);
+  --m3d-surface-raised: var(--m3d-ink-600);
+
+  --m3d-border: rgba(255, 255, 255, 0.1);
+  --m3d-border-strong: rgba(255, 255, 255, 0.22);
+
+  --m3d-text: var(--m3d-white);
+  --m3d-text-muted: #a8b3b5;
+  --m3d-text-subtle: #7c8789;
+  --m3d-text-inverse: var(--m3d-ink-900);
+
+  --m3d-accent: var(--m3d-teal-400);
+  --m3d-accent-hover: var(--m3d-teal-300);
+  --m3d-accent-contrast: var(--m3d-ink-900);
+  --m3d-accent-soft: rgba(128, 214, 209, 0.14);
+  --m3d-accent-border: rgba(128, 214, 209, 0.34);
+  --m3d-accent-text: var(--m3d-teal-400);
+
+  --m3d-success: var(--m3d-green-400);
+  --m3d-warning: var(--m3d-amber-400);
+  --m3d-danger: var(--m3d-red-400);
+
+  --m3d-focus: var(--m3d-teal-400);
+  --m3d-overlay: rgba(4, 8, 9, 0.7);
+
+  --m3d-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --m3d-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --m3d-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+}

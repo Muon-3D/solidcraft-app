@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fake editor</title>
+  <script>try { if (localStorage.getItem('solidcraft.loading-tone') === 'light') document.documentElement.dataset.tone = 'light' } catch {}</script>
+  <style>
+    :root { color-scheme: dark; }
+    :root[data-tone="light"] { color-scheme: light; }
+    body { margin: 0; font: 12px system-ui, sans-serif; background: Canvas; color: CanvasText; height: 100vh; display: flex; flex-direction: column; }
+    #bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid GrayText; }
+    #stage { flex: 1; padding: 16px; }
+    #solidcraft_loading { position: fixed; inset: 0; background: Canvas; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+    #solidcraft_progress { width: 320px; height: 6px; border: 1px solid GrayText; }
+    #solidcraft_progress > div { height: 100%; width: 0; background: CanvasText; }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <button data-do="box">Add body</button>
+    <button data-do="hang">Hang</button>
+    <button data-do="fail">Fail</button>
+    <button data-do="stop">Stop</button>
+    <button data-do="refuse">Refuse save</button>
+  </div>
+  <div id="stage">
+    <p><b>Stand-in editor.</b> It is not the modelling app.</p>
+    <p id="summary"></p>
+  </div>
+  <div id="solidcraft_loading">
+    <div id="solidcraft_progress" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+    <p id="solidcraft_progress_text" role="status">Loading&hellip;</p>
+  </div>
+  <script type="module">
+    import { createModel } from './model.js'
+
+    // Tests choose the behaviour through storage, because the shell passes no parameters to the frame.
+    const setting = (key) => { try { return localStorage.getItem('fake-editor:' + key) } catch { return null } }
+    const load = setting('load') ?? 'ok'          // ok | stall | fail | lost
+    const duration = Number(setting('ms') ?? 1500)
+    const hosted = setting('host') !== 'none'     // `none`: a build without the R2 host interface
+
+    const model = createModel()
+    let mode = 'ok'
+    const files = new Map()
+    const prefs = { theme: 'dark', open: null }
+    const never = () => new Promise(() => {})
+    const answer = (run) => {
+      if (mode === 'hang') return never()
+      return new Promise((resolve, reject) => setTimeout(() => {
+        try {
+          if (mode === 'fail') throw new Error('the fake editor was told to fail')
+          resolve(run())
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)))
+        }
+      }, 0))
+    }
+    const draw = () => {
+      document.getElementById('summary').textContent =
+        `${model.name()} · ${model.bodies().length} bodies · revision ${model.revision().revision}`
+    }
+    model.subscribe(draw)
+    draw()
+
+    function take(path) {
+      const bytes = files.get(path)
+      if (!bytes) throw new Error('no file at ' + path)
+      files.delete(path)
+      return bytes
+    }
+    function put(path, bytes) {
+      if (!path.startsWith('/host/') || path.includes('..')) throw new Error('outside /host/')
+      files.set(path, bytes)
+    }
+
+    const methods = {
+      'document.revision': () => model.revision(),
+      'document.export': (p) => {
+        if (p.format !== 'container') return model.exportJson()
+        if (!hosted) throw new Error('unknown parameter `format`')
+        const { reply, bytes } = model.exportContainer()
+        put(p.path, bytes)
+        return reply
+      },
+      'document.import': (p) => (p.path ? model.importContainer(take(p.path), p.name) : model.importJson(p.text, p.name)),
+      'document.saved': (p) => {
+        if (mode === 'refuse') throw new Error(`the design changed since revision ${p.revision} (now ${p.revision + 1})`)
+        return model.saved(p.revision)
+      },
+      'ui.render': (p) => { put(p.path, model.picture()); return {} },
+      'ui.prefs': (p) => {
+        if (p.theme) {
+          if (setting('themes') === 'upstream' && !['dark', 'light'].includes(p.theme)) throw new Error('no theme ' + p.theme)
+          prefs.theme = p.theme
+          document.documentElement.dataset.tone = p.theme.endsWith('light') ? 'light' : 'dark'
+        }
+        if (p.open) prefs.open = p.open
+        return { ...prefs }
+      },
+    }
+
+    const api = {
+      request: (method, params = {}) => answer(() => {
+        if (!methods[method]) throw new Error('unknown method ' + method)
+        return methods[method](params)
+      }),
+      execute: (command, params = {}) => answer(() => {
+        if (command !== 'file.export') return model.execute(command, params)
+        put(params.path, model.mesh())
+        return {}
+      }),
+      inspect: () => answer(() => ({ bodies: model.bodies() })),
+    }
+    if (hosted) Object.assign(api, {
+      host: { protocol: 1 },
+      putFile: put,
+      takeFile: take,
+      subscribe: (listener) => model.subscribe((state) => { if (mode !== 'hang') listener(state) }),
+    })
+
+    const controls = {
+      box: () => model.execute('solid.box'),
+      hang: () => { mode = 'hang' },
+      fail: () => { mode = 'fail' },
+      stop: () => { delete window.solidcraft },
+      refuse: () => { mode = 'refuse' },
+      recover: () => { mode = 'ok' },
+    }
+    window.fake = { controls, prefs, model, files }
+    document.getElementById('bar').addEventListener('click', (event) => controls[event.target.dataset?.do]?.())
+
+    // The loading screen, with the same numbers and words as the real one.
+    const loading = document.getElementById('solidcraft_loading')
+    const bar = document.getElementById('solidcraft_progress')
+    const text = document.getElementById('solidcraft_progress_text')
+    const total = 93.4
+    const started = performance.now()
+    function ready() {
+      window.solidcraft = api
+      loading.remove()
+    }
+    function tick() {
+      const part = Math.min(1, (performance.now() - started) / Math.max(1, duration))
+      if (load === 'fail' && part > 0.3) {
+        bar.hidden = true
+        text.textContent = 'Muon CAD failed to start: the download was interrupted. Reload the page to try again.'
+        return
+      }
+      const shown = load === 'stall' ? Math.min(part, 0.25) : part
+      if (shown < 1) {
+        bar.firstElementChild.style.width = `${Math.floor(shown * 100)}%`
+        bar.setAttribute('aria-valuenow', String(Math.floor(shown * 100)))
+        text.textContent = `Loading ${(shown * total).toFixed(1)} / ${total.toFixed(1)} MB (${Math.floor(shown * 100)}%)`
+        setTimeout(tick, 50)
+        return
+      }
+      text.textContent = 'Starting\u2026'
+      setTimeout(ready, Math.min(400, duration / 4))
+    }
+    if (load === 'lost') loading.remove()
+    else if (duration === 0) ready()
+    else tick()
+  </script>
+</body>
+</html>

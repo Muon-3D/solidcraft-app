@@ -141,6 +141,7 @@ a { color: var(--m3d-accent-text); }
 }
 .save-state span { overflow: hidden; text-overflow: ellipsis; }
 .save-state.editing .icon { color: var(--m3d-warning); fill: currentColor; }
+.save-state.unfinished .icon, .save-state.unsure .icon { color: var(--m3d-warning); }
 .save-state.failed { color: var(--m3d-text); font-weight: 600; }
 .save-state.failed .icon { color: var(--m3d-danger); }
 .save-trouble {
@@ -163,7 +164,8 @@ a { color: var(--m3d-accent-text); }
 .drafts .card strong { max-width: 100%; overflow-wrap: anywhere; }
 .card:disabled { cursor: default; }
 .drafts .menu .icon { stroke-width: 3.5; }
-.earlier h2 { margin-bottom: 14px; }
+.earlier h2 { margin-bottom: 6px; }
+.earlier > p { margin-bottom: 14px; }
 .earlier ul { max-height: 50vh; margin-bottom: 14px; overflow: auto; }
 .earlier li { display: flex; align-items: center; gap: var(--gap); }
 .earlier li > span { flex: 1; min-width: 0; }

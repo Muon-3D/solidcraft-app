@@ -94,8 +94,10 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
     }
   }
 
-  store.onGone(() => {
-    say('This browser’s storage was cleared or closed. Designs kept here may be gone.', 'danger')
+  store.onGone((why) => {
+    say(why === 'upgraded'
+      ? 'A newer version of this page is open. Reload this one to go on saving.'
+      : 'This browser’s storage was cleared or closed. Designs kept here may be gone.', 'danger')
     void refresh()
   })
   void store.prune().catch(() => {}).then(refresh)
@@ -164,7 +166,11 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
     return true
   }
 
+  /** The label of the last design given to the editor. */
+  let opening = ''
+
   function perform(intent: Intent) {
+    opening = intent.label
     if (!act(intent.failed, intent.run)) intent.drop?.()
   }
 
@@ -203,7 +209,7 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
         drop?.()
         question.value = {
           title: `${old.name} is not saved`,
-          body: 'Its latest changes could not be kept in this browser. Download it first, or they will be lost.',
+          body: 'Its latest changes may not be saved in this browser. Download it first, or they may be lost.',
           yes: 'Discard changes',
           run: retry,
           extra: { label: 'Download it', run: download },
@@ -213,6 +219,7 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
     }
     old?.autosave.pause()
     frozen.value = true
+    const mine = era
     let next: Loaded
     try {
       next = await load()
@@ -221,8 +228,10 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
       drop?.()
       throw error
     } finally {
-      frozen.value = false
+      if (mine === era) frozen.value = false
     }
+    // The editor was restarted while this loaded: what it loaded is gone.
+    if (mine !== era) return drop?.()
     old?.autosave.stop()
     if (old && old.meta.id !== next.meta.id) locks.release(old.meta.id)
     recovering.value = null
@@ -278,7 +287,7 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
       run: () => replace(async () => {
         if (!(await locks.acquire(id))) throw new Error('It is open in another tab')
         // Read only now that the lock is held: the last holder may have just written.
-        const draft = await store.read(id)
+        const draft = await store.read(id, { claim: true })
         if (!draft) {
           void refresh()
           throw new Error('It is no longer in this browser')
@@ -342,7 +351,7 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
     }
   }
 
-  locks.onTakeover(async (id) => {
+  locks.onTakeover(async (id, stillWanted) => {
     const open = current.peek()
     if (open?.meta.id !== id) {
       // Half way into the editor: not to be given away now.
@@ -356,8 +365,10 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
     }
     frozen.value = true
     try {
-      // A stopped editor has nothing more to give than what is already written.
-      if (port.progress.peek().phase !== 'failed') await open.autosave.settle()
+      // Always asked, even of an editor that looks stopped: it may come back with the work.
+      await open.autosave.settle()
+      // The other tab may have stopped waiting while that was written.
+      if (!(await stillWanted())) return false
       end()
       view.value = 'home'
       say(`${open.name} is now open in another tab.`)
@@ -459,6 +470,45 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
 
     newDesign() { want(newIntent()) },
 
+    owner: computed(() => owner.value),
+    /**
+     * Says who is signed in (W4). A signed-out design in the editor becomes theirs with `keep`;
+     * otherwise, and always for another account's, it is written and closed. False, with nothing
+     * changed, when it cannot be written.
+     */
+    async setOwner(next: string | null, openDesign: 'keep' | 'close'): Promise<boolean> {
+      if (next === owner.peek()) return true
+      const open = current.peek()
+      const reown = openDesign === 'keep' && next !== null && open?.meta.owner === null
+      if (open) {
+        frozen.value = true
+        try {
+          if (reown) await open.autosave.update({ owner: next })
+          else await open.autosave.settle()
+        } catch (error) {
+          say(`${open.name} could not be saved: ${reason(error)}. Nothing was changed.`, 'danger')
+          return false
+        } finally {
+          frozen.value = false
+        }
+        if (reown) current.value = { ...current.peek()!, meta: { ...open.meta, owner: next } }
+        else {
+          end()
+          view.value = 'home'
+        }
+      }
+      // Anything still waiting was chosen by the last owner.
+      pending.peek()?.drop?.()
+      pending.value = null
+      recovering.value = null
+      earlier.value = null
+      question.value = null
+      drafts.value = null
+      owner.value = next
+      await refresh()
+      return true
+    },
+
     openFile(file: FileLike) {
       if (file.size > OPEN_LIMIT) return say(`${file.name} is larger than 256 MB, the most the editor can open.`, 'danger')
       want(fileIntent(file))
@@ -501,8 +551,15 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
       const stopped = wasReady.peek()
       wasReady.value = false
       era += 1
+      // A first design still loading when the editor stopped: nothing is left to show for it.
+      const lost = !current.peek() && !pending.peek() && working.peek() ? opening : null
       working.value = false
+      frozen.value = false
       const open = current.peek()
+      if (lost) {
+        view.value = 'home'
+        say(`${lost} did not finish, and the editor was restarted.`, 'danger')
+      }
       if (open) {
         open.autosave.stop()
         current.value = null

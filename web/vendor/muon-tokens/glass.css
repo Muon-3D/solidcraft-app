@@ -1,0 +1,303 @@
+/* ==========================================================================
+   Muon3D Glass
+   An Apple-style layer over tokens.css. Load it after tokens.css and set
+   data-m3d-style="glass" on the root. Light is the default, and
+   data-theme="dark" on the root or on any element inside it selects dark.
+
+   Generated from tokens/*.json by scripts/build.mjs. Do not edit it here.
+   ========================================================================== */
+
+[data-m3d-style='glass'] {
+  /* --- glass: type families ------------------------------------------- */
+  --m3d-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', 'Helvetica Neue', Arial, sans-serif;     /* body text: SF on Apple devices, Inter elsewhere */
+  --m3d-font-title: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Helvetica Neue', Arial, sans-serif; /* titles */
+  --m3d-font-rounded: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Inter Variable', sans-serif;            /* figures and temperatures */
+  --m3d-font-mono: ui-monospace, 'SF Mono', 'SFMono-Regular', 'Menlo', 'Consolas', monospace;
+  --m3d-font-brand: var(--m3d-font-display); /* the wordmark only */
+
+  /* --- glass: radii --------------------------------------------------- */
+  --m3d-radius-xs: 6px;
+  --m3d-radius-tooltip: 9px;
+  --m3d-radius-sm: 10px;    /* fields, list rows */
+  --m3d-radius-float: 14px; /* menus, alerts */
+  --m3d-radius-snackbar: 18px;
+  --m3d-radius-md: 22px; /* cards */
+  --m3d-radius-drawer: 26px;
+  --m3d-radius-lg: 28px; /* dialogs, sheets */
+  --m3d-radius-xl: var(--m3d-radius-lg);
+  --m3d-radius-2xl: var(--m3d-radius-lg);
+  --m3d-radius-pill: 999px;
+
+  /* --- glass: layout spacing for native screens ----------------------- */
+  --m3d-layout-hairline: 0.5px;
+  --m3d-layout-xxs: 2px;
+  --m3d-layout-xs: 4px;
+  --m3d-layout-sm: 8px;
+  --m3d-layout-md: 12px;
+  --m3d-layout-gutter: 16px;
+  --m3d-layout-card: 20px;
+  --m3d-layout-lg: 24px;
+  --m3d-layout-xl: 32px;
+  --m3d-layout-row-min-height: 52px;
+  --m3d-layout-separator-inset: 20px;
+
+  /* --- glass: text styles --------------------------------------------- */
+  --m3d-type-large-title: 700 34px var(--m3d-font-title);
+  --m3d-type-large-title-tracking: -0.022em;
+  --m3d-type-title: 700 17px var(--m3d-font-title);
+  --m3d-type-card-title: 600 17px var(--m3d-font-sans);
+  --m3d-type-dialog-title: 700 19px var(--m3d-font-title);
+  --m3d-type-body: 400 17px var(--m3d-font-sans);
+  --m3d-type-row: 400 15px var(--m3d-font-sans);
+  --m3d-type-button: 600 14px var(--m3d-font-sans);
+  --m3d-type-caption: 400 12px var(--m3d-font-sans);
+  --m3d-type-tab-label: 600 10px var(--m3d-font-sans);
+  --m3d-type-stat-value: 600 17px var(--m3d-font-rounded);
+  --m3d-type-temperature: 600 19px var(--m3d-font-rounded);
+  --m3d-type-wordmark: 400 12px var(--m3d-font-brand);
+  --m3d-type-wordmark-tracking: 0.24em;
+
+  /* --- glass: no tracked caps ----------------------------------------- */
+  --m3d-tracking-caps: 0;
+  --m3d-tracking-eyebrow: 0;
+
+  /* --- glass: motion -------------------------------------------------- */
+  --m3d-duration-fast: 160ms;
+  --m3d-duration-base: 240ms; /* equals --m3d-motion-base (Control aliases it; the glass scope cannot see language.json) */
+  --m3d-duration-drawer: 420ms;
+  --m3d-ease: cubic-bezier(0.2, 0, 0, 1);          /* equals --m3d-ease-standard (Control aliases it; the glass scope cannot see language.json) */
+  --m3d-spring: cubic-bezier(0.34, 1.36, 0.64, 1); /* overshoots a few percent, then settles */
+  --m3d-press-scale: 0.95;                         /* a pressed control */
+  --m3d-tab-press-scale: 0.94;                     /* a pressed tab-bar item */
+
+  /* --- glass: the backdrop of translucent chrome ---------------------- */
+  --m3d-glass-blur: 28px;
+  --m3d-glass-saturate: 1.9;
+  --m3d-glass-filter: blur(28px) saturate(190%); /* the backdrop-filter of translucent chrome, as Control writes it */
+
+  /* --- glass: staff density, for Admin, Fleet and Observe (plan D-10) --- */
+  --m3d-staff-bar-h: 56px;            /* top bar height */
+  --m3d-staff-row-h: 36px;            /* table and list row height */
+  --m3d-staff-btn-h: 36px;            /* button height */
+  --m3d-staff-rail-w: 240px;          /* side rail width */
+  --m3d-staff-rail-w-collapsed: 56px; /* side rail width, collapsed */
+  --m3d-staff-panel-w: 360px;         /* detail panel width */
+  --m3d-staff-kpi-size: 22px;         /* KPI figure size */
+
+  /* --- glass: base names for Glass values ----------------------------- */
+  --m3d-surface-1: var(--m3d-surface);
+  --m3d-surface-raised: var(--m3d-raised);
+  --m3d-accent-contrast: var(--m3d-on-accent);
+
+  /* --- glass: the emergency stop -------------------------------------- */
+  --m3d-estop: #e0241f; /* white text on it reads at 4.7:1 */
+
+  /* --- glass: what the phone concept designs (muon3d-app design/source, WS-14) draw that no other Glass token covers --- */
+  --m3d-concept-scale: 1.4343065693430657; /* dp per concept CSS px: the concepts draw a 393 pt iPhone 274 px wide, so N px in their CSS is N times this in the app */
+  --m3d-scrim: rgba(0,0,0,0.28);           /* the dim over the screen a sheet covers (.dim) */
+  --m3d-tile-teal: #2b9a92;                /* a settings-row icon tile (.bg-teal), the same in both schemes */
+  --m3d-tile-blue: #0a84ff;                /* a settings-row icon tile (.bg-blue), the same in both schemes */
+  --m3d-tile-grey: #8e8e93;                /* a settings-row icon tile (.bg-grey), the same in both schemes */
+  --m3d-tile-red: #ff3b30;                 /* a settings-row icon tile (.bg-red), the same in both schemes */
+  --m3d-tile-indigo: #5856d6;              /* a settings-row icon tile (.bg-indigo), the same in both schemes */
+  --m3d-tile-green: #34c759;               /* a settings-row icon tile (.bg-green), the same in both schemes */
+  --m3d-tile-orange: #ff9500;              /* a settings-row icon tile (.bg-orange), the same in both schemes */
+  --m3d-tile-pink: #ff2d55;                /* a settings-row icon tile (.bg-pink), the same in both schemes */
+
+  /* --- glass: the app skin, shared by both schemes -------------------- */
+  --m3d-skin-radius-card: 19px;      /* a grouped list and a card */
+  --m3d-skin-radius-tile: 16px;      /* a tile, a stat tile and a printer card */
+  --m3d-skin-radius-field: 12px;     /* a text field */
+  --m3d-skin-radius-segmented: 12px; /* a segmented control */
+  --m3d-skin-radius-segment: 10px;   /* the selected segment inside it */
+  --m3d-skin-radius-thumbnail: 12px; /* a model thumbnail */
+  --m3d-skin-radius-icon-tile: 8px;  /* a settings-row icon tile */
+
+  --m3d-skin-font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Menlo', 'Consolas', monospace; /* the skin's mono: SF Mono on Apple, JetBrains Mono elsewhere (the app bundles it) */
+  --m3d-skin-type-large-title: 400 19px var(--m3d-font-brand);                                     /* a large title, in the brand face */
+  --m3d-skin-type-large-title-tracking: -0.01em;
+  --m3d-skin-type-section-label: 500 8.5px var(--m3d-skin-font-mono); /* a section label, in mono */
+  --m3d-skin-type-section-label-tracking: 0.08em;
+  --m3d-skin-font-big-number: var(--m3d-font-brand); /* the one big number on a screen, weight 400 */
+  --m3d-skin-tracking-big-number: -0.03em;
+  --m3d-skin-font-measure: var(--m3d-skin-font-mono); /* a measurement: temperature, time, size, weight 500 */
+  --m3d-skin-tracking-measure: -0.03em;
+  --m3d-skin-numeric: tabular-nums; /* every number has fixed-width digits, so a changing value does not jiggle */
+
+  --m3d-skin-bg-mid-at: 0.58;      /* where the background's mid stop is */
+  --m3d-skin-sheet-mid-at: 0.46;   /* where the sheet's mid stop is */
+  --m3d-skin-glow-mix: 0.82;       /* how much accent is in the main button's top colour; the rest is white */
+  --m3d-skin-progress-height: 6px; /* a progress bar */
+  --m3d-skin-sheen-period: 2800ms; /* one sweep of the sheen with ease-standard, which crosses in the last 45 % and rests for the first 55 % */
+
+  /* --- glass: light (default) ----------------------------------------- */
+  --m3d-sys-red: rgb(255,56,60);
+  --m3d-sys-orange: rgb(255,141,40);
+  --m3d-sys-green: rgb(52,199,89);
+
+  --m3d-bg: #f2f2f7;        /* page ground */
+  --m3d-surface: #ffffff;   /* opaque card and grouped-list surface */
+  --m3d-surface-2: #f2f2f7; /* second-level surface */
+  --m3d-inset: rgba(118,118,128,0.12);
+  --m3d-raised: #ffffff;
+  --m3d-sidebar: rgba(230,230,235,0.80);
+
+  --m3d-fill: rgba(118,118,128,0.12);
+  --m3d-fill-2: rgba(118,118,128,0.07);
+  --m3d-fill-strong: rgba(118,118,128,0.20);
+  --m3d-border: rgba(60,60,67,0.13);
+  --m3d-border-strong: rgba(60,60,67,0.24);
+  --m3d-hover: rgba(0,0,0,0.04);
+
+  --m3d-text: #1d1d1f;
+  --m3d-text-muted: #6e6e73;
+  --m3d-text-subtle: #aeaeb2;
+
+  --m3d-accent: #2e8580;      /* Control's live light accent (Fluidd develop 5e333dac). Plan Q-03 default; change here only after Jack answers Q-03. */
+  --m3d-accent-text: #19706b; /* accent used as small text on a page ground; fills keep accent */
+  --m3d-accent-soft: rgba(46,133,128,0.16);
+  --m3d-on-accent: #000000; /* Black on #2e8580 = 4.78:1 (WCAG AA); white would be 4.39:1. Control: black on teal (style guide 1). */
+  --m3d-focus-ring: rgba(46,133,128,0.55);
+  --m3d-ring-track: rgba(46,133,128,0.20);
+
+  --m3d-success: rgb(0,137,50);
+  --m3d-warning: rgb(201,52,0);
+  --m3d-danger: rgb(215,0,21);
+
+  --m3d-overlay: #000000;
+  --m3d-segment: #ffffff;
+  --m3d-switch-off: rgba(120,120,128,0.16);
+
+  --m3d-stage-center: #ffffff;
+  --m3d-stage-mid: #ececf0;
+  --m3d-stage-edge: #e2e2e7;
+
+  --m3d-glass: rgba(255,255,255,0.62);
+  --m3d-glass-thick: rgba(252,252,253,0.86);
+  --m3d-glass-thick-flat: #f1f1f3; /* glass-thick drawn opaque where there is no live blur: what an action sheet's glass makes of the page under the scrim (the phone concept's .acts .ag, blurred and saturated 180 %) */
+
+  --m3d-state-printing: var(--m3d-accent);    /* printing: the accent */
+  --m3d-state-ready: var(--m3d-success);      /* ready: green */
+  --m3d-state-heating: var(--m3d-warning);    /* heating: amber */
+  --m3d-state-paused: var(--m3d-warning);     /* paused and waiting for you: the same amber as heating */
+  --m3d-state-fault: var(--m3d-danger);       /* fault: red */
+  --m3d-state-asleep: var(--m3d-text-subtle); /* asleep: grey */
+  --m3d-state-new: var(--m3d-text-muted);     /* new, not set up yet: muted */
+
+  --m3d-skin-bg: radial-gradient(120% 46% at 90% -8%, rgba(46,133,128,0.11), transparent 64%), linear-gradient(180deg, #f8f9fc 0%, #ededf2 100%); /* the screen background, as CSS */
+  --m3d-skin-bg-top: #f8f9fc;
+  --m3d-skin-bg-mid: #f2f2f6; /* the straight line from top to bottom at 58 %: light has two stops */
+  --m3d-skin-bg-bottom: #ededf2;
+  --m3d-skin-light: rgba(46,133,128,0.11);                             /* the cool light: an ellipse 120 % by 46 % at 90 % -8 %, to transparent at 64 % */
+  --m3d-skin-violet: rgba(143,124,255,0);                              /* the faint violet: none in light */
+  --m3d-skin-sheet: linear-gradient(180deg, #fbfbfd 0%, #f0f0f5 100%); /* the sheet background, as CSS */
+  --m3d-skin-sheet-top: #fbfbfd;
+  --m3d-skin-sheet-mid: #f6f6f9; /* the straight line from top to bottom at 46 %: light has two stops */
+  --m3d-skin-sheet-bottom: #f0f0f5;
+  --m3d-skin-card: rgba(255,255,255,0.84);          /* a glass card: white at 84 %, with skin-card-rim */
+  --m3d-skin-card-2: #f2f2f7;                       /* a card inside a card (unchanged in light) */
+  --m3d-skin-separator: rgba(60,60,67,0.13);        /* a separator (unchanged in light) */
+  --m3d-skin-glow-top: rgb(84,155,151);             /* a glow only, never under text: the accent mixed 82 % with white. A button's top stop is skin-button-top */
+  --m3d-skin-button-top: #26837e;                   /* the main button's gradient top, which carries the text (white on it reads at 4.54:1); the bottom is the accent. Not skin-glow-top */
+  --m3d-skin-progress-start: rgba(46,133,128,0.55); /* the progress fill's start: the accent at 55 %; the end is the accent */
+  --m3d-skin-sheen: rgba(255,255,255,0.55);         /* the highlight that sweeps over the progress fill */
+
+  /* --- glass: light edges and shadows --------------------------------- */
+  --m3d-glass-rim: inset 0 0.5px 0 rgba(255,255,255,0.95), inset 0 0 0 0.5px rgba(255,255,255,0.55); /* a bright specular rim inside the glass */
+  --m3d-glass-edge: 0 0 0 0.5px rgba(0,0,0,0.09);                                                    /* a darkened edge outside the glass */
+  --m3d-shadow-float: 0 14px 36px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06);
+  --m3d-shadow-control: 0 3px 8px rgba(0,0,0,0.12), 0 0.5px 1.5px rgba(0,0,0,0.14);
+  --m3d-skin-card-rim: inset 0 0.5px 0 rgba(255,255,255,0.95), inset 0 0 0 0.5px rgba(255,255,255,0.55), 0 8px 22px rgba(0,0,0,0.05); /* the app skin: a glass card's lit rim (light adds a soft drop) */
+  --m3d-skin-button-rim: inset 0 0.5px 0 rgba(255,255,255,0.14);                                                                      /* the app skin: the lit top edge of a button that is not the main one */
+  --m3d-skin-sheet-shadow: 0 0 0 rgba(0,0,0,0);                                                                                       /* the app skin: the sheet's shadow (none in light) */
+  --m3d-skin-glow: inset 0 0.5px 0 rgba(255,255,255,0.6), 0 8px 20px -8px rgb(46,133,128);                                            /* the app skin: the main button's light, a lit top edge and a glow of the accent */
+  --m3d-skin-progress-glow: 0 0 10px -1px rgb(46,133,128);                                                                            /* the app skin: the glow of the progress fill */
+  --m3d-skin-switch-glow: 0 0 12px -3px rgb(46,133,128);                                                                              /* the app skin: the glow of a switch that is on */
+}
+
+[data-m3d-style='glass'][data-theme='dark'],
+[data-m3d-style='glass'] [data-theme='dark'] {
+  /* --- glass: dark ---------------------------------------------------- */
+  --m3d-sys-red: rgb(255,66,69);
+  --m3d-sys-orange: rgb(255,146,48);
+  --m3d-sys-green: rgb(48,209,88);
+
+  --m3d-bg: #000000;
+  --m3d-surface: #1c1c1e;
+  --m3d-surface-2: #2c2c2e;
+  --m3d-inset: rgba(118,118,128,0.24);
+  --m3d-raised: #2c2c2e;
+  --m3d-sidebar: rgba(28,28,30,0.78);
+
+  --m3d-fill: rgba(118,118,128,0.24);
+  --m3d-fill-2: rgba(118,118,128,0.14);
+  --m3d-fill-strong: rgba(118,118,128,0.36);
+  --m3d-border: rgba(84,84,88,0.48);
+  --m3d-border-strong: rgba(84,84,88,0.80);
+  --m3d-hover: rgba(255,255,255,0.06);
+
+  --m3d-text: #f5f5f7;
+  --m3d-text-muted: #98989d;
+  --m3d-text-subtle: #636366;
+
+  --m3d-accent: var(--m3d-teal-400); /* the company teal, as it is */
+  --m3d-accent-text: var(--m3d-accent);
+  --m3d-accent-soft: rgba(128,214,209,0.16);
+  --m3d-on-accent: #000000;
+  --m3d-focus-ring: rgba(128,214,209,0.55);
+  --m3d-ring-track: rgba(128,214,209,0.20);
+
+  --m3d-success: var(--m3d-sys-green);
+  --m3d-warning: var(--m3d-sys-orange);
+  --m3d-danger: var(--m3d-sys-red);
+
+  --m3d-overlay: #000000;
+  --m3d-segment: #636366;
+  --m3d-switch-off: rgba(120,120,128,0.32);
+
+  --m3d-stage-center: #f7f7f9;
+  --m3d-stage-mid: #dadadf;
+  --m3d-stage-edge: #c9c9cf;
+
+  --m3d-glass: rgba(44,44,48,0.56);
+  --m3d-glass-thick: rgba(38,38,42,0.82);
+  --m3d-glass-thick-flat: #1f1f22; /* glass-thick drawn opaque where there is no live blur: what an action sheet's glass makes of the page under the scrim (the phone concept's .acts .ag, blurred and saturated 180 %) */
+
+  --m3d-state-printing: var(--m3d-accent);
+  --m3d-state-ready: var(--m3d-success);
+  --m3d-state-heating: var(--m3d-warning);
+  --m3d-state-paused: var(--m3d-warning);
+  --m3d-state-fault: var(--m3d-danger);
+  --m3d-state-asleep: var(--m3d-text-subtle);
+  --m3d-state-new: var(--m3d-text-muted);
+
+  --m3d-skin-bg: radial-gradient(120% 46% at 90% -8%, rgba(128,214,209,0.14), transparent 64%), radial-gradient(90% 38% at -12% 106%, rgba(143,124,255,0.08), transparent 60%), linear-gradient(180deg, #121419 0%, #08090b 58%, #000000 100%); /* the graphite fall, the cool light and the faint violet, as CSS */
+  --m3d-skin-bg-top: #121419;
+  --m3d-skin-bg-mid: #08090b;
+  --m3d-skin-bg-bottom: #000000;
+  --m3d-skin-light: rgba(128,214,209,0.14);
+  --m3d-skin-violet: rgba(143,124,255,0.08); /* the faint violet: an ellipse 90 % by 38 % at -12 % 106 %, to transparent at 60 % */
+  --m3d-skin-sheet: linear-gradient(180deg, #17191e 0%, #0b0c0f 46%, #060607 100%);
+  --m3d-skin-sheet-top: #17191e;
+  --m3d-skin-sheet-mid: #0b0c0f;
+  --m3d-skin-sheet-bottom: #060607;
+  --m3d-skin-card: rgba(255,255,255,0.075);
+  --m3d-skin-card-2: rgba(255,255,255,0.12);
+  --m3d-skin-separator: rgba(255,255,255,0.1);
+  --m3d-skin-glow-top: rgb(151,221,217);
+  --m3d-skin-button-top: rgb(151,221,217);
+  --m3d-skin-progress-start: rgba(128,214,209,0.55);
+  --m3d-skin-sheen: rgba(255,255,255,0.55);
+
+  /* --- glass: dark edges and shadows ---------------------------------- */
+  --m3d-glass-rim: inset 0 0.5px 0 rgba(255,255,255,0.24), inset 0 0 0 0.5px rgba(255,255,255,0.10);
+  --m3d-glass-edge: 0 0 0 0.5px rgba(0,0,0,0.70);
+  --m3d-shadow-float: 0 18px 44px rgba(0,0,0,0.50), 0 2px 8px rgba(0,0,0,0.30);
+  --m3d-shadow-control: 0 3px 8px rgba(0,0,0,0.28), 0 0.5px 1.5px rgba(0,0,0,0.36);
+  --m3d-skin-card-rim: inset 0 0.5px 0 rgba(255,255,255,0.24), inset 0 0 0 0.5px rgba(255,255,255,0.10);
+  --m3d-skin-button-rim: inset 0 0.5px 0 rgba(255,255,255,0.14);
+  --m3d-skin-sheet-shadow: 0 -10px 30px rgba(0,0,0,0.5), inset 0 0.5px 0 rgba(255,255,255,0.16);
+  --m3d-skin-glow: inset 0 0.5px 0 rgba(255,255,255,0.6), 0 8px 20px -8px rgb(128,214,209);
+  --m3d-skin-progress-glow: 0 0 10px -1px rgb(128,214,209);
+  --m3d-skin-switch-glow: 0 0 12px -3px rgb(128,214,209);
+}

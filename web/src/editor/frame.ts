@@ -76,6 +76,8 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
   let busy = false
   let files = 0
   let wantedTheme: EditorThemeId | null = null
+  let pointer = false
+  const activity = new Set<() => void>()
 
   const win = () => frame?.contentWindow as (Window & { solidcraft?: SolidcraftApi }) | null | undefined
   const host = () => (ready ? win()?.solidcraft : undefined)
@@ -149,14 +151,61 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     watchTimer = timers.setTimeout(() => watch(mine, read ? 0 : emptyFor + WATCH_MS), WATCH_MS)
   }
 
+  /** Rows of `ui.operations` (operations.rs in the CAD source) that cannot change the design. */
+  const READS = /^(meshing$|thickness:|motion_study$|verify:|import-check:|import-heal:|feature-check:|save:)/
+  const CHANGES = /^(history:|apply$|feature_edit$|sketch_refresh$|delete_check$|file:|insert_read:|agent)/
+
+  /** Whether listed work may change the design. Null for a kind of work not known here. */
+  async function computing(app: SolidcraftApi): Promise<boolean | null> {
+    try {
+      const reply = await app.request('ui.operations')
+      if (!Array.isArray(reply?.operations)) return null
+      const keys: string[] = reply.operations.map((row: { key?: string }) => String(row?.key))
+      if (keys.some((key) => CHANGES.test(key))) return true
+      return keys.every((key) => READS.test(key)) ? false : null
+    } catch {
+      return null
+    }
+  }
+
+  /** Whether a saved feature is open for editing, which rolls the design back meanwhile. */
+  async function editing(app: SolidcraftApi): Promise<boolean | null> {
+    try {
+      return (await app.request('ui.inspect'))?.dialog?.editing != null
+    } catch {
+      return null
+    }
+  }
+
+  /** `document.revision` never says a drag is open; the answer to `control.subscribe` does. */
+  async function dragging(app: SolidcraftApi): Promise<boolean | null> {
+    try {
+      return (await app.request('control.subscribe'))?.in_progress === true
+    } catch {
+      return null
+    }
+  }
+
+  function watchPointer() {
+    // Same origin, so the shell may listen. A release outside the window is caught by the next move.
+    const listen = (type: string, run: (event: PointerEvent) => void) => win()?.addEventListener?.(type, run as EventListener, true)
+    const acted = () => { for (const listener of [...activity]) listener() }
+    for (const type of ['pointerdown', 'pointerup', 'keydown', 'drop', 'paste']) listen(type, acted)
+    listen('pointerdown', () => { pointer = true })
+    for (const type of ['pointerup', 'pointercancel', 'blur']) listen(type, () => { pointer = false })
+    listen('pointermove', (event) => { pointer = event.buttons !== 0 })
+  }
+
   function becomeReady(mine: number) {
     ready = true
+    watchPointer()
     const { received, total } = progress.peek()
     set({ phase: 'ready', received: total ?? received, total })
     if (wantedTheme) applyTheme(wantedTheme).catch(() => {})
     if (can.push) {
-      unsubscribe = host()!.subscribe!((s) => {
-        if (mine === generation) emit({ documentId: s.document_id, revision: s.revision, inProgress: s.in_progress })
+      unsubscribe = host()!.subscribe!(() => {
+        // The notice may not say what is computing, so ask.
+        port.state().then((state) => { if (mine === generation) emit(state) }, () => {})
       })
     }
     poll(mine)
@@ -209,6 +258,7 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     ready = false
     last = null
     busy = false
+    pointer = false
     unsubscribe?.()
     unsubscribe = undefined
     timers.clearTimeout(watchTimer)
@@ -244,9 +294,26 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
       load(restartOptions?.compatibility ? (options.compatibilityUrl ?? options.url) : options.url)
     },
 
-    async state() {
-      const reply = await call((app) => app.request('document.revision'))
-      return { documentId: reply.document_id, revision: reply.revision, inProgress: reply.in_progress ?? busy }
+    pointerDown: () => pointer,
+
+    state() {
+      return call(async (app): Promise<DesignState> => {
+        // Asked in this order: work that has ended by then is in the revision read after it.
+        const working = computing(app)
+        const drag = dragging(app)
+        const edit = editing(app)
+        const reply = await app.request('document.revision')
+        const inProgress = reply.in_progress ?? (await drag)
+        const known = reply.computing ?? (await working)
+        const featureEditing = await edit
+        return {
+          documentId: reply.document_id,
+          revision: reply.revision,
+          inProgress: busy || inProgress === true,
+          computing: inProgress === null || featureEditing === null ? (known === true ? true : null) : known,
+          featureEditing: featureEditing === true,
+        }
+      })
     },
 
     snapshot() {
@@ -330,6 +397,11 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     async theme(id) {
       wantedTheme = id
       if (ready) await applyTheme(id)
+    },
+
+    onActivity(listener) {
+      activity.add(listener)
+      return () => { activity.delete(listener) }
     },
 
     onChange(listener) {

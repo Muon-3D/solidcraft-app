@@ -6,6 +6,7 @@ import { Button } from './Button.tsx'
 import { Dialog } from './Dialog.tsx'
 import { Icon } from './Icon.tsx'
 import { Menu } from './Menu.tsx'
+import { SaveChip, saveText } from './SaveState.tsx'
 import { THEMES } from './Settings.tsx'
 
 export function TopBar({ session, theme, small, onOpen, settingsOpen, onSettings }: {
@@ -15,7 +16,6 @@ export function TopBar({ session, theme, small, onOpen, settingsOpen, onSettings
   const design = session.design.value
   const editing = session.view.value === 'editor' && design !== null && !small
   const usable = session.port.progress.value.phase === 'ready' && !session.working.value
-  const dirty = session.dirty.value
 
   return (
     <header class="topbar">
@@ -34,10 +34,7 @@ export function TopBar({ session, theme, small, onOpen, settingsOpen, onSettings
           ]}>
             <span class="name">{design.name}</span><Icon name="down" />
           </Menu>
-          <span class={`save-state${dirty ? ' changed' : ''}`} role="status">
-            <Icon name={dirty ? 'dot' : 'check'} />
-            <span>{dirty ? 'Not downloaded' : 'No new changes'}</span>
-          </span>
+          <SaveChip session={session} />
           <span class="spacer" />
           <Button variant="ghost" icon="undo" label="Undo" disabled={!usable} onClick={session.undo} />
           <Button variant="ghost" icon="redo" label="Redo" disabled={!usable} onClick={session.redo} />
@@ -51,6 +48,9 @@ export function TopBar({ session, theme, small, onOpen, settingsOpen, onSettings
         <Icon name="theme" />
       </Menu>
       <Button variant="ghost" icon="settings" label="Settings" aria-expanded={settingsOpen} onClick={onSettings} />
+      <span class="visually-hidden" role="status">
+        {editing && session.saveState.value ? saveText(session.saveState.value) : ''}
+      </span>
       {renaming !== null && (
         <Dialog title="Rename design" yes="Rename" onClose={() => setRenaming(null)}
           onYes={() => { session.rename(renaming); setRenaming(null) }}>

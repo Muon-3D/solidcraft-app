@@ -4,6 +4,8 @@ import type { Theme } from './theme.ts'
 import { Dialog } from './ui/Dialog.tsx'
 import { EditorCover } from './ui/EditorState.tsx'
 import { Home } from './ui/Home.tsx'
+import { EarlierCopies } from './ui/Recovery.tsx'
+import { SaveTrouble } from './ui/SaveState.tsx'
 import { Settings } from './ui/Settings.tsx'
 import { Toast } from './ui/Toast.tsx'
 import { TopBar } from './ui/TopBar.tsx'
@@ -33,11 +35,16 @@ export function App({ session, theme, mount }: { session: Session; theme: Theme;
   useEffect(() => { stage.current!.append(mount) }, [mount])
   // A covered or hidden frame must not take keys or focus.
   const failed = session.port.progress.value.phase === 'failed'
-  const covered = atHome || small || failed || session.pending.value !== null
+  const covered = atHome || small || failed || session.pending.value !== null || session.frozen.value || session.design.value === null
   useEffect(() => { mount.inert = covered }, [mount, covered])
 
   useEffect(() => {
-    const leaving = (event: BeforeUnloadEvent) => { if (session.dirty.peek()) event.preventDefault() }
+    // Asks only when the draft is behind the editor.
+    const leaving = (event: BeforeUnloadEvent) => {
+      if (!session.dirty.peek()) return
+      event.preventDefault()
+      void session.flush()
+    }
     addEventListener('beforeunload', leaving)
     return () => removeEventListener('beforeunload', leaving)
   }, [session])
@@ -47,11 +54,12 @@ export function App({ session, theme, mount }: { session: Session; theme: Theme;
     <>
       <TopBar session={session} theme={theme} small={small} onOpen={open}
         settingsOpen={settings} onSettings={() => setSettings(!settings)} />
+      <SaveTrouble session={session} />
       <div class="body">
         <div class="stage">
           {/* Preact puts nothing in here: moving a frame would reload it. */}
           <div ref={stage} />
-          {atHome ? <Home session={session} onOpen={open} /> : <EditorCover session={session} small={small} />}
+          {atHome ? <Home session={session} onOpen={open} small={small} /> : <EditorCover session={session} small={small} />}
         </div>
         {settings && <Settings session={session} theme={theme} onClose={() => setSettings(false)} />}
       </div>
@@ -62,11 +70,16 @@ export function App({ session, theme, mount }: { session: Session; theme: Theme;
           if (file) session.openFile(file)
         }} />
       {question && (
-        <Dialog title={question.title} yes={question.yes} onClose={() => { session.question.value = null }}
+        <Dialog key={question.title} title={question.title} yes={question.yes} onClose={session.cancel}
+          extra={question.extra && {
+            label: question.extra.label,
+            run: () => { session.question.value = null; question.extra!.run() },
+          }}
           onYes={() => { session.question.value = null; question.run() }}>
           <p>{question.body}</p>
         </Dialog>
       )}
+      <EarlierCopies session={session} />
       <Toast notice={session.notice.value} onClose={() => { session.notice.value = null }} />
     </>
   )

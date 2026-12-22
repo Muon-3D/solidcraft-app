@@ -3,10 +3,10 @@ import type { Session } from '../session.ts'
 import { Button } from './Button.tsx'
 import { EditorTrouble } from './EditorState.tsx'
 import { Loading } from './Loading.tsx'
+import { Recovery } from './Recovery.tsx'
 
-export function Home({ session, onOpen }: { session: Session; onOpen(): void }) {
+export function Home({ session, onOpen, small }: { session: Session; onOpen(): void; small: boolean }) {
   const progress = session.port.progress.value
-  const design = session.design.value
   return (
     <main class="home">
       <div class="home-inner">
@@ -16,16 +16,13 @@ export function Home({ session, onOpen }: { session: Session; onOpen(): void }) 
           <Button variant="primary" class="large" icon="plus" onClick={session.newDesign}>New design</Button>
           <Button class="large" icon="folder" onClick={onOpen}>Open a file</Button>
         </div>
-        {design && (
-          <button type="button" class="card" onClick={session.resume}>
-            <strong>{design.name}</strong>
-            <span class="muted">Open now · {session.dirty.value ? 'not downloaded' : 'no new changes'}</span>
-          </button>
-        )}
-        <p class="muted small">Designs are not kept in this browser yet. Download a design to keep it.</p>
         {progress.phase === 'failed' ? <EditorTrouble session={session} />
           : progress.phase === 'downloading' || progress.phase === 'starting'
             ? <Loading progress={progress} onRetry={() => session.reopen()} /> : null}
+        <Recovery session={session} small={small} />
+        <p class="muted small">
+          Designs are kept in this browser, on this device only. Clearing site data removes them, so download the ones you need elsewhere. A private window keeps nothing after it is closed.
+        </p>
       </div>
     </main>
   )

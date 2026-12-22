@@ -1,5 +1,8 @@
+import { signal } from '@preact/signals'
 import { render } from 'preact'
 import { App, SMALL_SCREEN } from './app.tsx'
+import { createTabLocks } from './drafts/lock.ts'
+import { createDraftStore } from './drafts/store.ts'
 import { createFrameEditor } from './editor/frame.ts'
 import { createSession } from './session.ts'
 import { createTheme } from './theme.ts'
@@ -12,8 +15,19 @@ mount.className = 'editor-mount'
 
 const port = createFrameEditor({ url: __EDITOR_URL__, compatibilityUrl: __EDITOR_COMPAT_URL__, mount })
 const small = () => matchMedia(SMALL_SCREEN).matches
+const hidden = signal(document.visibilityState === 'hidden')
+document.addEventListener('visibilitychange', () => { hidden.value = document.visibilityState === 'hidden' })
+addEventListener('pagehide', () => { hidden.value = true })
+addEventListener('pageshow', () => { hidden.value = false })
+
 const session = createSession(port, {
   small,
+  hidden,
+  store: createDraftStore(),
+  locks: createTabLocks(),
+  busy: () => port.pointerDown?.() ?? false,
+  // Not asked for again once granted or refused: the browser remembers.
+  persist: () => { navigator.storage?.persist?.().catch(() => {}) },
   download(name, bytes) {
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }))
@@ -22,6 +36,8 @@ const session = createSession(port, {
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
   },
 })
+// Another tab may have saved or deleted since this list was drawn.
+addEventListener('focus', () => { void session.refresh() })
 const theme = createTheme((id) => { port.theme(id).catch(() => {}) })
 
 render(<App session={session} theme={theme} mount={mount} />, document.getElementById('app')!)

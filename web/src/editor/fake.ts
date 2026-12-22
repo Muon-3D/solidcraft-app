@@ -11,14 +11,33 @@ export interface FakeEditorOptions {
 }
 
 export interface FakeEditorPort extends ShellEditorPort {
-  readonly fake: { theme: EditorThemeId | null; preferences: string | null; loads: number }
+  readonly fake: {
+    theme: EditorThemeId | null
+    preferences: string | null
+    loads: number
+    /** Null: an editor that cannot say. */
+    computing: boolean | null
+    inProgress: boolean
+    featureEditing: boolean
+    set(busy: { computing?: boolean | null; inProgress?: boolean; featureEditing?: boolean }): void
+    /** Something was typed or clicked in the editor. */
+    act(): void
+  }
 }
 
 /** The editor port with no frame and no wasm, over the same model as the fake editor page. */
 export function createFakeEditor({ hosted = true }: FakeEditorOptions = {}): FakeEditorPort {
   const progress = signal<EditorProgress>({ phase: 'idle', received: 0, total: null })
   const listeners = new Set<(state: DesignState) => void>()
-  const fake = { theme: null as EditorThemeId | null, preferences: null as string | null, loads: 0 }
+  const activity = new Set<() => void>()
+  const fake: FakeEditorPort['fake'] = {
+    theme: null, preferences: null, loads: 0, computing: false, inProgress: false, featureEditing: false,
+    set(busy) {
+      Object.assign(fake, busy)
+      if (ready) emit()
+    },
+    act() { for (const listener of [...activity]) listener() },
+  }
   let model = createModel()
   let last: DesignState | null = null
   let ready = false
@@ -32,7 +51,7 @@ export function createFakeEditor({ hosted = true }: FakeEditorOptions = {}): Fak
   }
   const stateNow = (): DesignState => {
     const { document_id, revision } = model.revision()
-    return { documentId: document_id, revision, inProgress: false }
+    return { documentId: document_id, revision, inProgress: fake.inProgress, computing: fake.computing, featureEditing: fake.featureEditing }
   }
   function emit() {
     const state = stateNow()
@@ -99,6 +118,10 @@ export function createFakeEditor({ hosted = true }: FakeEditorOptions = {}): Fak
     }),
     preferences: (page) => call(() => { fake.preferences = page ?? 'General' }),
     async theme(id) { fake.theme = id },
+    onActivity(listener) {
+      activity.add(listener)
+      return () => { activity.delete(listener) }
+    },
     onChange(listener) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

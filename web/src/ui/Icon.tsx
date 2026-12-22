@@ -10,6 +10,7 @@ const paths = {
   close: 'M6 6l12 12M18 6 6 18',
   down: 'm7 10 5 5 5-5',
   check: 'm5 13 4 4L19 7',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
   alert: 'M12 4 2.5 20h19zM12 10v4m0 3v.01',
   dot: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
 }

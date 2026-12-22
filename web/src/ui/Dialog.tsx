@@ -3,8 +3,9 @@ import { useLayoutEffect, useRef } from 'preact/hooks'
 import { Button } from './Button.tsx'
 
 /** The native dialog: it traps focus, closes on Escape and gives focus back. */
-export function Dialog({ title, yes, onYes, onClose, children }: {
+export function Dialog({ title, yes, onYes, onClose, extra, children }: {
   title: string; yes: string; onYes(): void; onClose(): void; children: ComponentChildren
+  extra?: { label: string; run(): void }
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
@@ -23,6 +24,7 @@ export function Dialog({ title, yes, onYes, onClose, children }: {
         <h2>{title}</h2>
         {children}
         <div class="dialog-actions">
+          {extra && <Button class="extra" onClick={extra.run}>{extra.label}</Button>}
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" type="submit">{yes}</Button>
         </div>

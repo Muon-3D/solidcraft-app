@@ -140,7 +140,33 @@ a { color: var(--m3d-accent-text); }
   white-space: nowrap;
 }
 .save-state span { overflow: hidden; text-overflow: ellipsis; }
-.save-state.changed .icon { color: var(--m3d-warning); fill: currentColor; }
+.save-state.editing .icon { color: var(--m3d-warning); fill: currentColor; }
+.save-state.failed { color: var(--m3d-text); font-weight: 600; }
+.save-state.failed .icon { color: var(--m3d-danger); }
+.save-trouble {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap);
+  padding: var(--gap) var(--pad);
+  background: color-mix(in srgb, var(--m3d-danger) 14%, var(--m3d-surface));
+}
+.save-trouble .icon { color: var(--m3d-danger); }
+.save-trouble p { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.drafts { display: flex; flex-direction: column; gap: var(--gap); width: 100%; margin-top: var(--gap); }
+.drafts ul, .earlier ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.drafts li { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.drafts .card { flex: 1; min-width: 0; }
+.drafts .card strong { max-width: 100%; overflow-wrap: anywhere; }
+.card:disabled { cursor: default; }
+.drafts .menu .icon { stroke-width: 3.5; }
+.earlier h2 { margin-bottom: 14px; }
+.earlier ul { max-height: 50vh; margin-bottom: 14px; overflow: auto; }
+.earlier li { display: flex; align-items: center; gap: var(--gap); }
+.earlier li > span { flex: 1; min-width: 0; }
 
 .menu { position: relative; flex: none; min-width: 0; }
 .menu-list {
@@ -184,6 +210,7 @@ a { color: var(--m3d-accent-text); }
 .editor-mount, .editor-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .home, .cover { position: absolute; z-index: 1; inset: 0; overflow: auto; background: var(--m3d-bg); }
 .home { display: flex; }
+.home .trouble { flex: none; }
 .home-inner {
   display: flex;
   flex-direction: column;
@@ -281,7 +308,8 @@ a { color: var(--m3d-accent-text); }
 .dialog form { display: flex; flex-direction: column; gap: 14px; }
 .dialog h2 { overflow-wrap: anywhere; }
 .dialog p { color: var(--m3d-text-muted); }
-.dialog-actions { display: flex; justify-content: flex-end; gap: var(--gap); }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--gap); }
+.dialog-actions .extra { margin-right: auto; }
 .dialog-actions .button { min-width: 96px; }
 .field { display: flex; flex-direction: column; gap: 4px; color: var(--m3d-text-muted); font-weight: 600; }
 .field input {

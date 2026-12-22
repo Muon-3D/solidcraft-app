@@ -44,6 +44,6 @@ npm run build:web && npm run budget
 ```
 
 `CAD_BUILD=../solidcraft/dist/web npm run dev` serves a local editor build at
-`/cad/` in place of the stand-in. Designs are not yet kept in the browser.
+`/cad/` in place of the stand-in. Designs are kept in this browser (IndexedDB), on this device only.
 `npm --prefix web run sync-tokens` refreshes the design system's tokens and fonts
 and records the commit they came from.

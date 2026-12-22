@@ -1,12 +1,32 @@
-import { computed, effect, signal } from '@preact/signals'
+import { computed, effect, signal, type ReadonlySignal } from '@preact/signals'
+import { createAutosave, setTimer as realTimer, type Autosave, type SaveState, type SetTimer } from './drafts/autosave.ts'
+import type { TabLocks } from './drafts/lock.ts'
+import { metaOf, newMeta, type DraftHead, type DraftMeta } from './drafts/model.ts'
+import type { DraftStore } from './drafts/store.ts'
 import type { DesignState, ShellEditorPort } from './editor/port.ts'
 
-// What the person is doing, apart from how it is drawn. Local drafts and recovery are not here
-// yet: until they are, a design is kept only by downloading it, and the shell says so.
+// What the person is doing, apart from how it is drawn.
 
-export interface Question { title: string; body: string; yes: string; run(): void }
+export interface Question {
+  title: string
+  body: string
+  yes: string
+  run(): void
+  extra?: { label: string; run(): void }
+}
 export interface Notice { text: string; tone: 'info' | 'danger'; id: number }
-interface Intent { label: string; run(): Promise<void>; failed: string }
+export interface Earlier { head: DraftHead; copies: DraftHead[] }
+interface Intent {
+  /** The stored draft this will open, whose lock is held meanwhile. */
+  id?: string
+  label: string
+  failed: string
+  run(): Promise<void>
+  /** Gives back what the intent was holding, when it will not run. */
+  drop?(): void
+}
+/** What the editor has just been given. */
+interface Loaded { meta: DraftMeta; name: string; opened: DesignState; savedAt?: number; writeNow?: boolean }
 
 export const NEW_NAME = 'Untitled'
 export const OPEN_LIMIT = 256 * 1024 * 1024
@@ -15,46 +35,137 @@ export interface SessionDeps {
   download(fileName: string, bytes: Uint8Array<ArrayBuffer>): void
   /** A screen too small to model on. */
   small(): boolean
+  store: DraftStore
+  locks: TabLocks
+  hidden?: ReadonlySignal<boolean>
+  /** True while the person is dragging in the editor. */
+  busy?(): boolean
+  now?: () => number
+  setTimer?: SetTimer
+  /** Asks the browser not to clear the drafts when it is short of space. */
+  persist?(): void
 }
 
 export const fileName = (name: string, extension: string) =>
   (name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[.\s]+|[.\s]+$/g, '') || NEW_NAME) + '.' + extension
 
+export const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+
 export function createSession(port: ShellEditorPort, deps: SessionDeps) {
+  const { store, locks } = deps
+  const hidden = deps.hidden ?? signal(false)
+  /** Accounts arrive with W4. Until then every draft is made signed out. */
+  const owner = signal<string | null>(null)
   const view = signal<'home' | 'editor'>('home')
-  const design = signal<{ name: string } | null>(null)
-  const latest = signal<number | null>(null)
-  const clean = signal<number | null>(null)
+  const current = signal<{ meta: DraftMeta; name: string; autosave: Autosave } | null>(null)
+  const design = computed(() => current.value && { id: current.value.meta.id, name: current.value.name })
+  const saveState = computed<SaveState | null>(() => current.value?.autosave.state.value ?? null)
+  /** True while there is something in the editor that no draft holds. */
+  const dirty = computed(() => saveState.value !== null && saveState.value.kind !== 'saved' && saveState.value.kind !== 'empty')
+  const drafts = signal<DraftHead[] | null>(null)
+  const storeTrouble = signal<string | null>(null)
+  const earlier = signal<Earlier | null>(null)
   const pending = signal<Intent | null>(null)
   const working = signal(false)
+  /** The design is being swapped or handed to another tab: nothing may be typed into it. */
+  const frozen = signal(false)
+  /** After a stop, what is known to be kept of the design that was open. */
+  const recovering = signal<{ id: string; name: string } | null>(null)
   const question = signal<Question | null>(null)
   const notice = signal<Notice | null>(null)
   /** True once this frame has been ready, to tell "stopped" from "couldn't start". */
   const wasReady = signal(false)
-  const dirty = computed(() => design.value !== null && latest.value !== clean.value)
   let notices = 0
+  /** The stored draft being loaded into the editor right now. */
+  let loading: string | null = null
+  let persisted = false
   /** Raised when the editor is replaced, so an answer still owed by the old one says nothing. */
   let era = 0
 
   const say = (text: string, tone: Notice['tone'] = 'info') => { notice.value = { text, tone, id: ++notices } }
   const reason = (error: unknown) => String((error as Error)?.message ?? error).replace(/\.+\s*$/, '')
 
-  port.onChange((state: DesignState) => { latest.value = state.revision })
+  async function refresh() {
+    try {
+      drafts.value = await store.list(owner.peek())
+      storeTrouble.value = null
+    } catch (error) {
+      storeTrouble.value = reason(error)
+    }
+  }
 
-  /** One editor action at a time; a failure is said, never swallowed. */
-  async function act(failed: string, run: () => Promise<void>) {
-    if (working.peek()) return
+  store.onGone(() => {
+    say('This browser’s storage was cleared or closed. Designs kept here may be gone.', 'danger')
+    void refresh()
+  })
+  void store.prune().catch(() => {}).then(refresh)
+
+  /** Keeps the design now in the editor. */
+  function begin({ meta, name, opened, savedAt, writeNow }: Loaded) {
+    const autosave: Autosave = createAutosave({
+      port, store, hidden, opened, savedAt, writeNow,
+      draft: meta,
+      busy: deps.busy,
+      now: deps.now ?? Date.now,
+      setTimer: deps.setTimer ?? realTimer,
+      onWritten(draft) {
+        const open = current.peek()
+        if (open?.autosave === autosave && open.name !== draft.name) current.value = { ...open, name: draft.name }
+        if (!persisted) {
+          persisted = true
+          deps.persist?.()
+        }
+        if (view.peek() === 'home') void refresh()
+      },
+      onReplaced(state) {
+        const open = current.peek()
+        if (open?.autosave !== autosave) return
+        const unsaved = dirty.peek()
+        say(`The editor opened another design. ${open.name} is kept on this device${unsaved ? ', without its last changes' : ''}.`,
+          unsaved ? 'danger' : 'info')
+        locks.release(open.meta.id)
+        const next = newMeta(owner.peek())
+        void locks.acquire(next.id)
+        begin({ meta: next, name: NEW_NAME, opened: state, writeNow: true })
+      },
+      onVanished() {
+        say(`This browser’s storage was cleared. ${current.peek()?.name ?? 'This design'} is being saved again; other designs kept here may be gone.`, 'danger')
+        void refresh()
+      },
+    })
+    current.value = { meta, name, autosave }
+  }
+
+  /** Lets go of the design in the editor, keeping whatever has been written of it. */
+  function end() {
+    const open = current.peek()
+    if (!open) return
+    open.autosave.stop()
+    locks.release(open.meta.id)
+    current.value = null
+  }
+
+  /** One editor action at a time; a failure is said, never swallowed. False if it could not start. */
+  function act(failed: string, run: () => Promise<void>): boolean {
+    if (working.peek()) return false
     working.value = true
     const mine = era
-    try {
-      await run()
-    } catch (error) {
-      if (mine !== era) return
-      say(`${failed}: ${reason(error)}.`, 'danger')
-      if (!design.peek()) view.value = 'home'
-    } finally {
-      if (mine === era) working.value = false
-    }
+    void (async () => {
+      try {
+        await run()
+      } catch (error) {
+        if (mine !== era) return
+        say(`${failed}: ${reason(error)}.`, 'danger')
+        if (!current.peek()) view.value = 'home'
+      } finally {
+        if (mine === era) working.value = false
+      }
+    })()
+    return true
+  }
+
+  function perform(intent: Intent) {
+    if (!act(intent.failed, intent.run)) intent.drop?.()
   }
 
   effect(() => {
@@ -64,120 +175,348 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
       const next = pending.peek()
       if (!next) return
       pending.value = null
-      void act(next.failed, next.run)
+      perform(next)
     })
   })
 
   /** Runs now, or waits for the editor. A later choice replaces a waiting one. */
   function want(intent: Intent) {
     view.value = 'editor'
-    if (deps.small()) return
+    if (deps.small()) return intent.drop?.()
     port.start()
-    if (port.progress.peek().phase === 'ready') void act(intent.failed, intent.run)
+    pending.peek()?.drop?.()
+    pending.value = null
+    if (port.progress.peek().phase === 'ready') perform(intent)
     else pending.value = intent
   }
 
-  /** Asks before a change that would throw away work not yet downloaded. */
-  function guard(run: () => void) {
-    if (!dirty.peek()) return run()
-    question.value = {
-      title: `Discard changes to ${design.peek()!.name}?`,
-      body: 'They have not been downloaded, and cannot be brought back.',
-      yes: 'Discard changes',
-      run,
+  /**
+   * Gives the editor another design. The one in it is written first; if it cannot be, the person
+   * decides. If the new one does not load, the old one stays.
+   */
+  async function replace(load: () => Promise<Loaded>, discard: boolean, retry: () => void, drop?: () => void) {
+    const old = current.peek()
+    if (old && !discard) {
+      try {
+        await old.autosave.settle()
+      } catch {
+        drop?.()
+        question.value = {
+          title: `${old.name} is not saved`,
+          body: 'Its latest changes could not be kept in this browser. Download it first, or they will be lost.',
+          yes: 'Discard changes',
+          run: retry,
+          extra: { label: 'Download it', run: download },
+        }
+        return
+      }
     }
-  }
-
-  function adopt(state: DesignState, name: string) {
-    design.value = { name }
-    latest.value = state.revision
-    clean.value = state.revision
+    old?.autosave.pause()
+    frozen.value = true
+    let next: Loaded
+    try {
+      next = await load()
+    } catch (error) {
+      await old?.autosave.resume()
+      drop?.()
+      throw error
+    } finally {
+      frozen.value = false
+    }
+    old?.autosave.stop()
+    if (old && old.meta.id !== next.meta.id) locks.release(old.meta.id)
+    recovering.value = null
+    begin(next)
     view.value = 'editor'
   }
 
-  function forget() {
-    design.value = null
-    latest.value = null
-    clean.value = null
+  function newIntent(discard = false): Intent {
+    const meta = newMeta(owner.peek())
+    return {
+      label: 'Starting a new design',
+      failed: 'Could not start a new design',
+      drop: () => locks.release(meta.id),
+      run: () => replace(async () => {
+        await locks.acquire(meta.id)
+        await port.run('file.new', { name: NEW_NAME })
+        return { meta, name: NEW_NAME, opened: await port.state() }
+      }, discard, () => want(newIntent(true)), () => locks.release(meta.id)),
+    }
   }
 
-  return {
-    port, view, design, dirty, pending, working, question, notice, wasReady, say,
-    home() { view.value = 'home' },
-    resume() { if (design.peek()) view.value = 'editor' },
+  type FileLike = { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }
 
-    newDesign() {
-      guard(() => want({
-        label: `Starting a new design`,
-        failed: 'Could not start a new design',
-        async run() {
-          await port.run('file.new', { name: NEW_NAME })
-          adopt(await port.state(), NEW_NAME)
-        },
-      }))
+  function fileIntent(file: FileLike, discard = false): Intent {
+    const name = file.name.replace(/\.(sc|json)$/i, '') || NEW_NAME
+    const meta = newMeta(owner.peek())
+    return {
+      label: `Opening ${name}`,
+      failed: `Could not open ${file.name}${current.peek() ? ' (your current design is unchanged)' : ''}`,
+      drop: () => locks.release(meta.id),
+      run: () => replace(async () => {
+        await locks.acquire(meta.id)
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        // A .sc file may hold plain JSON; go by what is in it.
+        const first = bytes.subarray(0, 64).find((byte) => byte > 32 && byte < 0x80)
+        const opened = await port.open({ bytes, format: first === 0x7b ? 'json' : 'sc', name })
+        return { meta, name, opened, writeNow: true }
+      }, discard, () => want(fileIntent(file, true)), () => locks.release(meta.id)),
+    }
+  }
+
+  const damagedText = (name: string, at: number) =>
+    `The newest copy of ${name} could not be read. This is the copy from ${clock(at)}; later changes are lost.`
+
+  /** Opens a stored draft whose lock this tab already holds. */
+  function draftIntent(id: string, name: string, discard = false): Intent {
+    const drop = () => { if (current.peek()?.meta.id !== id) locks.release(id) }
+    return {
+      id,
+      label: `Opening ${name}`,
+      failed: `Could not open ${name}`,
+      drop,
+      run: () => replace(async () => {
+        if (!(await locks.acquire(id))) throw new Error('It is open in another tab')
+        // Read only now that the lock is held: the last holder may have just written.
+        const draft = await store.read(id)
+        if (!draft) {
+          void refresh()
+          throw new Error('It is no longer in this browser')
+        }
+        loading = id
+        const opened = await port.open({ bytes: draft.bytes, format: draft.format, name: draft.name }).finally(() => { loading = null })
+        if (draft.damaged) say(damagedText(draft.name, draft.savedAt), 'danger')
+        return { meta: metaOf(draft), name: draft.name, opened, savedAt: draft.savedAt, writeNow: !!draft.damaged }
+      }, discard, () => { void openDraft(id, name, true) }, drop),
+    }
+  }
+
+  /** A new draft made from a stored one, or from one of its earlier copies. */
+  function copyIntent(id: string, seq: number | undefined, name: string, discard = false): Intent {
+    const meta = newMeta(owner.peek())
+    return {
+      label: `Opening a copy of ${name}`,
+      failed: `Could not open a copy of ${name}`,
+      drop: () => locks.release(meta.id),
+      run: () => replace(async () => {
+        const source = seq === undefined ? await store.read(id) : await store.readCopy(id, seq)
+        if (!source) throw new Error('It is no longer in this browser')
+        await locks.acquire(meta.id)
+        const copy = `${source.name} (copy)`
+        const opened = await port.open({ bytes: source.bytes, format: source.format, name: copy })
+        if ('damaged' in source) say(damagedText(source.name, source.savedAt), 'danger')
+        return { meta, name: copy, opened, writeNow: true }
+      }, discard, () => want(copyIntent(id, seq, name, true)), () => locks.release(meta.id)),
+    }
+  }
+
+  async function openDraft(id: string, name: string, discard = false) {
+    if (current.peek()?.meta.id === id) {
+      view.value = 'editor'
+      return
+    }
+    if (deps.small()) {
+      view.value = 'editor'
+      return
+    }
+    if (await locks.acquire(id)) return want(draftIntent(id, name, discard))
+    const copy = () => want(copyIntent(id, undefined, name))
+    question.value = {
+      title: `${name} is open in another tab`,
+      body: 'Take it over once that tab has saved it, or work on a separate copy.',
+      yes: 'Take over',
+      extra: { label: 'Open a copy', run: copy },
+      run: () => {
+        void locks.takeOver(id).then((answer) => {
+          if (answer === 'taken') return want(draftIntent(id, name))
+          question.value = {
+            title: `${name} stayed in the other tab`,
+            body: answer === 'refused'
+              ? 'That tab could not save it, so it kept it. A copy here has the last saved changes only.'
+              : 'That tab did not answer. A copy here has the last saved changes only.',
+            yes: 'Open a copy',
+            run: copy,
+          }
+        })
+      },
+    }
+  }
+
+  locks.onTakeover(async (id) => {
+    const open = current.peek()
+    if (open?.meta.id !== id) {
+      // Half way into the editor: not to be given away now.
+      if (loading === id) return false
+      // Otherwise nothing is unsaved: at most a choice still waiting for the editor is dropped.
+      if (pending.peek()?.id === id) {
+        pending.value = null
+        recovering.value = null
+      }
+      return true
+    }
+    frozen.value = true
+    try {
+      // A stopped editor has nothing more to give than what is already written.
+      if (port.progress.peek().phase !== 'failed') await open.autosave.settle()
+      end()
+      view.value = 'home'
+      say(`${open.name} is now open in another tab.`)
+      void refresh()
+      return true
+    } catch {
+      say(`Another tab asked for ${open.name}, but it could not be saved, so it stays here.`, 'danger')
+      return false
+    } finally {
+      frozen.value = false
+    }
+  })
+
+  async function downloadDraft(id: string, seq?: number) {
+    try {
+      const draft = seq === undefined ? await store.read(id) : await store.readCopy(id, seq)
+      if (!draft) throw new Error('It is no longer in this browser')
+      const file = fileName(draft.name, draft.format)
+      deps.download(file, draft.bytes)
+      if ('damaged' in draft) say(damagedText(draft.name, draft.savedAt), 'danger')
+      else say(`Downloaded ${file}.`)
+    } catch (error) {
+      say(`Could not download it: ${reason(error)}.`, 'danger')
+    }
+  }
+
+  function download() {
+    act('Could not download the design', async () => {
+      const snapshot = await port.snapshot()
+      const file = fileName(snapshot.name, snapshot.format)
+      deps.download(file, snapshot.bytes)
+      say(`Downloaded ${file}.`)
+    })
+  }
+
+  async function remove(head: DraftHead) {
+    const isOpen = current.peek()?.meta.id === head.id
+    if (!isOpen && !(await locks.acquire(head.id))) {
+      say(`${head.name} is open in another tab. Close it there before deleting it.`, 'danger')
+      return
+    }
+    let chosen = false
+    question.value = {
+      title: `Delete ${head.name}?`,
+      body: 'It is removed from this device, with its earlier copies. This cannot be undone.',
+      yes: 'Delete',
+      extra: { label: 'Download it first', run: () => { void downloadDraft(head.id).then(release) } },
+      run: () => {
+        chosen = true
+        void (async () => {
+          // Asked again: another tab may have taken it while the question was up.
+          if (!(await locks.acquire(head.id))) return say(`${head.name} is open in another tab. It was not deleted.`, 'danger')
+          if (current.peek()?.meta.id === head.id) {
+            current.peek()!.autosave.stop()
+            current.value = null
+          }
+          try {
+            await store.remove(head.id)
+            say(`Deleted ${head.name}.`)
+          } catch (error) {
+            say(`Could not delete ${head.name}: ${reason(error)}.`, 'danger')
+          }
+          locks.release(head.id)
+          await refresh()
+        })()
+      },
+    }
+    const release = () => { if (!chosen && !isOpen) locks.release(head.id) }
+    cancels.set(question.value, release)
+  }
+
+  const cancels = new WeakMap<Question, () => void>()
+
+  return {
+    port, view, design, dirty, saveState, drafts, storeTrouble, earlier, pending, working, frozen, recovering,
+    question, notice, wasReady, say, refresh, openDraft, download, downloadDraft, remove,
+    savedAt: () => current.peek()?.autosave.savedAt.peek() ?? null,
+    usage: () => store.usage(),
+    async deleteCheckpoints() {
+      try {
+        await store.prune(true)
+        say('Old checkpoints deleted.')
+      } catch (error) {
+        say(`Could not delete them: ${reason(error)}.`, 'danger')
+      }
+    },
+    home() {
+      view.value = 'home'
+      current.peek()?.autosave.settle().catch(() => {})
+      void refresh()
+    },
+    resume() { if (current.peek()) view.value = 'editor' },
+    flush() { return current.peek()?.autosave.settle().catch(() => {}) },
+    cancel() {
+      const asked = question.peek()
+      question.value = null
+      if (asked) cancels.get(asked)?.()
     },
 
-    openFile(file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }) {
-      const name = file.name.replace(/\.(sc|json)$/i, '') || NEW_NAME
+    newDesign() { want(newIntent()) },
+
+    openFile(file: FileLike) {
       if (file.size > OPEN_LIMIT) return say(`${file.name} is larger than 256 MB, the most the editor can open.`, 'danger')
-      guard(() => want({
-        label: `Opening ${name}`,
-        failed: `Could not open ${file.name}${design.peek() ? ' (your current design is unchanged)' : ''}`,
-        async run() {
-          const bytes = new Uint8Array(await file.arrayBuffer())
-          // A .sc file may hold plain JSON; go by what is in it.
-          const first = bytes.subarray(0, 64).find((byte) => byte > 32 && byte < 0x80)
-          adopt(await port.open({ bytes, format: first === 0x7b ? 'json' : 'sc', name }), name)
-        },
-      }))
+      want(fileIntent(file))
+    },
+
+    openCopy(id: string, name: string, seq?: number) {
+      earlier.value = null
+      want(copyIntent(id, seq, name))
+    },
+
+    async showEarlier(head: DraftHead) {
+      try {
+        earlier.value = { head, copies: await store.checkpoints(head.id) }
+      } catch (error) {
+        say(`Could not read earlier copies: ${reason(error)}.`, 'danger')
+      }
     },
 
     rename(next: string) {
       const name = next.trim()
-      if (!name || name === design.peek()?.name) return
-      void act('Could not rename the design', async () => {
+      const open = current.peek()
+      if (!name || !open || name === open.name) return
+      act('Could not rename the design', async () => {
         await port.run('component.rename', { component: 0, name })
-        design.value = { name }
-        latest.value = (await port.state()).revision
+        const now = current.peek()
+        if (now?.meta.id === open.meta.id) current.value = { ...now, name }
       })
     },
 
-    undo() { void act('Could not undo', async () => { await port.run('edit.undo') }) },
-    redo() { void act('Could not redo', async () => { await port.run('edit.redo') }) },
-
-    download() {
-      void act('Could not download the design', async () => {
-        const snapshot = await port.snapshot()
-        const file = fileName(snapshot.name, snapshot.format)
-        deps.download(file, snapshot.bytes)
-        design.value = { name: snapshot.name }
-        if (await port.markSaved(snapshot.revision)) {
-          latest.value = clean.value = snapshot.revision
-          say(`Downloaded ${file}.`)
-        } else {
-          latest.value = (await port.state()).revision
-          say(`Downloaded ${file}. The design changed while it was saving; download again to include the change.`)
-        }
-      })
-    },
+    undo() { act('Could not undo', async () => { await port.run('edit.undo') }) },
+    redo() { act('Could not redo', async () => { await port.run('edit.redo') }) },
 
     preferences() {
       view.value = 'editor'
-      void act('Could not open preferences', () => port.preferences())
+      act('Could not open preferences', () => port.preferences())
     },
 
-    /** After a failure or a stop. A stopped editor's design is gone; a waiting choice stays. */
+    /** After a failure or a stop. After a stop the last saved draft is opened again. */
     reopen(compatibility = false) {
       const stopped = wasReady.peek()
       wasReady.value = false
       era += 1
       working.value = false
-      forget()
-      if (stopped) {
-        pending.value = null
-        view.value = 'home'
+      const open = current.peek()
+      if (open) {
+        open.autosave.stop()
+        current.value = null
+        const kept = open.autosave.savedAt.peek() !== null
+        if (kept && !pending.peek()) {
+          recovering.value = { id: open.meta.id, name: open.name }
+          pending.value = draftIntent(open.meta.id, open.name)
+        } else {
+          locks.release(open.meta.id)
+          if (!pending.peek()) view.value = 'home'
+        }
       }
       port.restart({ compatibility })
+      if (stopped) void refresh()
     },
   }
 }

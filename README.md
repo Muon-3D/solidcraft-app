@@ -42,7 +42,8 @@ from About Design; `tests/verify-build.mjs` fails if they differ from the editor
 name is used only to credit it, and its logo, icon and wordmark are not used (its `LICENSE-BRAND`).
 
 The editor's two colour themes are `web/src/editor/themes/`; the page sends them to the editor.
-A theme chosen in the editor's own preferences is kept until the page's Theme switch is used.
+A theme chosen in the editor’s own preferences is kept until the page’s Theme switch is pressed, and
+for as long as the page is open: the embedded editor keeps no preferences of its own.
 
 ## The web shell
 

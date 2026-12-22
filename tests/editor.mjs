@@ -67,6 +67,61 @@ try {
   await capture('editor-preferences-closed')
   assert.equal(await page.evaluate(() => document.activeElement?.className), 'editor-frame', 'the keys did not go to the editor')
 
+  // Our themes on the real editor.
+  const prefs = (params = {}) => editor().evaluate((params) => (window.realRequest ?? window.solidcraft.request)('ui.prefs', params), params)
+  const themeIs = (id) => until(async () => (await prefs()).theme === id, 'the theme ' + id, 30_000)
+  const press = async (name) => {
+    await button('Theme').click()
+    await page.getByRole('menuitemradio', { name, exact: true }).click()
+  }
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await press('Auto')
+  await themeIs('muon-dark')
+  // A theme of the person's own stays when the system changes; a press on the switch replaces it.
+  await prefs({ theme_import: { format: 'solidcraft-theme/1', name: 'Mine', base: 'dark', colors: { accent: '#ff00ff' } } })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.waitForTimeout(3000)
+  assert.equal((await prefs()).theme, 'mine', 'the system change replaced their theme')
+  await press('Light')
+  await themeIs('muon-light')
+  assert.ok((await prefs()).custom_themes.some((theme) => theme.id === 'mine'), 'their imported theme went')
+  console.log('Their own theme stayed through a system change and went at a press on the switch')
+
+  // A hidden tab whose editor does not answer: the theme is sent again once it is seen.
+  await press('Auto')
+  await themeIs('muon-light')
+  await page.evaluate(() => {
+    window.hiddenTab = true
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (window.hiddenTab ? 'hidden' : 'visible') })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await editor().evaluate(() => {
+    const app = window.solidcraft, request = app.request
+    window.realRequest = (...args) => request.apply(app, args)
+    window.holding = true
+    app.request = (method, params) => (method === 'ui.prefs' && window.holding ? new Promise(() => {}) : request.call(app, method, params))
+  })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.waitForTimeout(12_000)
+  assert.equal((await prefs()).theme, 'muon-light')
+  await editor().evaluate(() => { window.holding = false })
+  await page.evaluate(() => {
+    window.hiddenTab = false
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await themeIs('muon-dark')
+  console.log('The theme was sent again once the tab was seen')
+
+  // The embedded editor keeps no preferences, so a built-in dark or light saved earlier cannot come back.
+  await prefs({ theme: 'light' })
+  await page.evaluate(() => localStorage.removeItem('muon3d-cad:editor-theme'))
+  await page.reload()
+  await newDesign()
+  await themeIs('muon-dark')
+  assert.ok(!(await prefs()).custom_themes.some((theme) => theme.id === 'mine'), 'the editor kept preferences after all')
+  assert.equal(await page.evaluate(() => localStorage.getItem('muon3d-cad:editor-theme')), 'ours')
+  console.log('After a reload the editor had forgotten its preferences and wore ours')
+
   await page.goto(site.url + 'cad/?sample')
   assert.equal(new URL(page.url()).pathname, '/')
   verify()

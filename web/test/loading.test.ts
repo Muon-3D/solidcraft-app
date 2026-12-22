@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readable } from '../src/ui/EditorState.tsx'
-import { announcement, loadingText } from '../src/ui/Loading.tsx'
+import { announcement, largeText, loadingText } from '../src/ui/Loading.tsx'
 
 const at = (phase: 'downloading' | 'starting', received: number, total: number | null) => ({ phase, received, total })
 
@@ -10,10 +10,14 @@ describe('the loading words', () => {
       .toBe('Failed to fetch Wasm: 500 Internal Server Error')
     expect(readable('NoAdapter')).toBe('NoAdapter')
   })
+  it('names the real download size only when it is known', () => {
+    expect(largeText(70)).toBe('The first download is about 70 MB. It is kept in this browser, so next time is quicker.')
+    expect(largeText(null)).toBe('This download is large. It is kept in this browser, so next time is quicker.')
+  })
   it('gives the true progress, then says it is starting', () => {
     expect(loadingText(at('downloading', 0, null))).toBe('Fetching the editor')
-    expect(loadingText(at('downloading', 107e6, 267e6))).toBe('40% · 107 of 267 MB')
-    expect(loadingText(at('downloading', 12e6, null))).toBe('12 MB')
+    expect(loadingText(at('downloading', 107e6, 267e6))).toBe('40%')
+    expect(loadingText(at('downloading', 12e6, null))).toBe('Fetching the editor')
     expect(loadingText(at('starting', 0, null))).toBe('Starting')
   })
   it('tells a screen reader only at each quarter', () => {

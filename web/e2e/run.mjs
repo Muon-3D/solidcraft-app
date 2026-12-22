@@ -139,7 +139,7 @@ await check('open a file, and keep the design when one does not open', async (pa
 })
 
 await check('real progress from the loading element, and a queued choice', async (page) => {
-  const line = page.getByText(/Getting Design ready · \d+% · \d+ of 93 MB/)
+  const line = page.getByText(/Getting Design ready · \d+%/)
   await line.waitFor()
   const bar = page.getByRole('progressbar', { name: 'Editor download' })
   const first = Number(await bar.getAttribute('value'))
@@ -162,7 +162,7 @@ await check('the editor fails to start', async (page) => {
 }, { storage: { load: 'fail', ms: '600' } })
 
 await check('the editor hangs while loading: the shell stays usable', async (page) => {
-  await page.getByText(/Getting Design ready · \d+% · 23 of 93 MB/).waitFor()
+  await page.getByText(/Getting Design ready · 25%/).waitFor()
   await button(page, 'Settings').click()
   await page.getByRole('complementary', { name: 'Settings' }).waitFor()
   await page.keyboard.press('Escape')
@@ -333,12 +333,11 @@ await check('the theme is set before first paint and reaches the editor', async 
   await page.waitForFunction(() => document.querySelector('iframe.editor-frame').contentWindow.fake.prefs.open === 'General')
 }, { theme: 'light' })
 
-await check('small screen: home works, the editor is not loaded', async (page) => {
-  await button(page, 'New design').click()
-  await page.getByRole('heading', { name: 'Open this on a computer to edit' }).waitFor()
+await check('small screen: home says to use a computer, the editor is not loaded', async (page) => {
+  await page.getByText('Open this on a computer to edit.').waitFor()
+  assert.equal(await button(page, 'New design').count(), 0)
+  assert.equal(await button(page, 'Open a file').count(), 0)
   assert.equal(await page.locator('iframe').count(), 0)
-  await button(page, 'Back to home').click()
-  await button(page, 'Open a file').waitFor()
 }, { width: 390, height: 844 })
 
 // The built shell, served as files: no inline script, no fake editor, and /cad/ is the editor.
@@ -436,12 +435,9 @@ if (shots) {
           await shot(page, 'home')
           await button(page, 'Settings').click()
           await shot(page, 'settings')
-          await page.keyboard.press('Escape')
-          await button(page, 'New design').click()
-          await shot(page, 'editor-small')
           return
         }
-        await page.getByText(/\d+ of 93 MB/).waitFor()
+        await page.getByText(/Getting Design ready · \d+%/).waitFor()
         await page.waitForTimeout(1200)
         await shot(page, 'home-loading')
         await button(page, 'New design').click()

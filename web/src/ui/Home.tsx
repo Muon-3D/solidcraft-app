@@ -13,10 +13,13 @@ export function Home({ session, onOpen, onAbout, small }: { session: Session; on
       <div class="home-inner">
         <h1>{PRODUCT_NAME}</h1>
         <p class="muted">Parametric 3D design in your browser.</p>
-        <div class="home-actions">
-          <Button variant="primary" class="large" icon="plus" onClick={session.newDesign}>New design</Button>
-          <Button class="large" icon="folder" onClick={onOpen}>Open a file</Button>
-        </div>
+        {/* A phone has no modelling: both of these would end at that message. */}
+        {small ? <p class="home-actions">Open this on a computer to edit.</p> : (
+          <div class="home-actions">
+            <Button variant="primary" class="large" icon="plus" onClick={session.newDesign}>New design</Button>
+            <Button class="large" icon="folder" onClick={onOpen}>Open a file</Button>
+          </div>
+        )}
         {progress.phase === 'failed' ? <EditorTrouble session={session} />
           : progress.phase === 'downloading' || progress.phase === 'starting'
             ? <Loading progress={progress} onRetry={() => session.reopen()} /> : null}

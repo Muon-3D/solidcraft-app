@@ -38,7 +38,7 @@ export function Recovery({ session, small }: { session: Session; small: boolean 
           <ul>
             {unlisted && (
               <li>
-                <button type="button" class="card" onClick={session.resume}>
+                <button type="button" class="card" onClick={session.resume} disabled={small}>
                   <strong>{open.name}</strong>
                   <span class="muted">Open now · {state ? saveText(state).toLowerCase() : ''}</span>
                 </button>

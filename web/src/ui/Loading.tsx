@@ -7,17 +7,21 @@ export const LARGE_AFTER_MS = 8000
 /** How long without any movement before the shell says it is slow. */
 export const SLOW_AFTER_MS = 45_000
 
-const megabytes = (bytes: number) => Math.round(bytes / 1e6)
 const percent = ({ phase, received, total }: EditorProgress) =>
   phase === 'downloading' && total && received <= total ? Math.floor((received / total) * 100) : null
 
+// No byte counts: the editor counts unpacked bytes, several times what crosses the network.
 export function loadingText(progress: EditorProgress): string {
-  const { phase, received, total } = progress
-  if (phase === 'starting') return 'Starting'
-  if (phase !== 'downloading' || !received) return 'Fetching the editor'
-  const done = percent(progress)
-  return done === null ? `${megabytes(received)} MB` : `${done}% · ${megabytes(received)} of ${megabytes(total!)} MB`
+  if (progress.phase === 'starting') return 'Starting'
+  const done = progress.received ? percent(progress) : null
+  return done === null ? 'Fetching the editor' : `${done}%`
 }
+
+/** `megabytes` is what really crosses the network, measured at assembly; null when not known. */
+export const largeText = (megabytes: number | null) =>
+  `${megabytes ? `The first download is about ${megabytes} MB.` : 'This download is large.'} It is kept in this browser, so next time is quicker.`
+
+const downloadSize = () => Number(document.querySelector<HTMLMetaElement>('meta[name="muon-editor-mb"]')?.content) || null
 
 /** What a screen reader is told: it changes a handful of times, not with every byte. */
 export function announcement(progress: EditorProgress): string {
@@ -70,7 +74,7 @@ export function Loading({ progress, onRetry, screen }: { progress: EditorProgres
       {known ? <progress max={total!} value={received} aria-label="Editor download" /> : null}
       {/* The editor's worker keeps the download; a browser without workers cannot. */}
       {large && !slow && downloading && 'serviceWorker' in navigator && (
-        <p>This download is large. It is kept in this browser, so next time is quicker.</p>
+        <p>{largeText(downloadSize())}</p>
       )}
       {slow && (
         <p>

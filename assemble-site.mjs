@@ -97,6 +97,12 @@ function stampEditor(cad) {
 function stampShell(site, shellFiles, editor) {
   const page = join(site, 'index.html')
   writeFileSync(page, addToHead(readFileSync(page, 'utf8'), `<meta name="muon-editor" content="${editor}">`))
+  // What the editor's download really is, for the loading screen.
+  const packed = filesUnder(join(site, 'cad')).find((file) => file.endsWith('_bg.wasm.br'))
+  if (packed) {
+    const megabytes = Math.ceil(statSync(join(site, 'cad', packed)).size / 1e6)
+    writeFileSync(page, addToHead(readFileSync(page, 'utf8'), `<meta name="muon-editor-mb" content="${megabytes}">`))
+  }
   const files = shellFiles.filter((file) => file !== 'sw.js' && !file.endsWith('.txt')).map((file) => entry(site, file))
   const release = id([files, headersFor('/', { site: SITES.staging })])
   const script = join(site, 'sw.js')
@@ -108,8 +114,8 @@ function stampShell(site, shellFiles, editor) {
   return release
 }
 
-async function compress(root) {
-  for (const file of filesUnder(root)) {
+async function compress(root, wanted = () => true) {
+  for (const file of filesUnder(root).filter(wanted)) {
     const path = join(root, file)
     const { size } = statSync(path)
     if (!COMPRESSED.includes(extname(file)) || size < 1024) continue
@@ -145,9 +151,10 @@ export async function assemble(site, build, shell) {
     // A clone where the file system can: the editor is hundreds of megabytes.
     cpSync(build, join(staging, 'cad'), { recursive: true, mode: constants.COPYFILE_FICLONE })
     const editor = stampEditor(join(staging, 'cad'))
+    await compress(join(staging, 'cad'))
     const release = stampShell(staging, shellFiles, editor)
     writeFileSync(join(staging, 'robots.txt'), 'User-agent: *\nDisallow: /\n')
-    await compress(staging)
+    await compress(staging, (file) => !file.startsWith('cad/'))
     mkdirSync(site, { recursive: true })
     for (const name of readdirSync(staging)) renameSync(join(staging, name), join(site, name))
     return { editor, release }

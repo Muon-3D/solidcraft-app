@@ -59,5 +59,6 @@ node -e '
   if (!readFileSync(at("sw.js"), "utf8").includes("FILES = " + JSON.stringify(files) + ";")) throw new Error("sw.js")
 ' "$fixture/alone"
 grep -q '<meta name="muon-editor" content="[0-9a-f]\{16\}">' "$fixture/site/index.html"
+grep -q '<meta name="muon-editor-mb" content="[0-9]\+">' "$fixture/site/index.html"
 grep -q '/\* @build \*/ const RELEASE = "[0-9a-f]\{16\}"' "$fixture/site/sw.js"
 echo 'Local assembly rejects upstream branding and puts the shell at / and the editor at /cad/'

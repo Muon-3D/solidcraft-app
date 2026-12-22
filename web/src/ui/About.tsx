@@ -37,6 +37,7 @@ export function About({ onClose }: { onClose(): void }) {
             <li><Outside href="/licences/LICENSE-APACHE.txt">Apache License 2.0</Outside></li>
             <li><Outside href="/licences/NOTICE.txt">Notice</Outside></li>
             <li><Outside href="/licences/THIRD-PARTY-LICENSES.txt">Third-party licences</Outside></li>
+            <li><Outside href="/licences/FONTS.txt">Fonts in the editor: IBM Plex and others</Outside></li>
             <li><Outside href="/fonts/OFL-Inter.txt">Inter font, SIL Open Font License</Outside></li>
             <li><Outside href="/fonts/OFL-KronaOne.txt">Krona One font, SIL Open Font License</Outside></li>
           </ul>

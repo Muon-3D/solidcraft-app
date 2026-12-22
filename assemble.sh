@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Puts the web build of the current release of $CHANNEL (stable or rc) into <site>.
+# assemble.sh SITE --local BUILD [SHELL]
+#   the Muon CAD site: the shell (SHELL, default web/dist) at /, the editor build BUILD at /cad/.
+# assemble.sh SITE
+#   the editor alone, from the current release of $CHANNEL (stable or rc), as the Pages workflow runs it.
 set -euo pipefail
 site="${1:?site directory required}"
 mode="${2:-}"
@@ -30,12 +33,12 @@ validate_build() {
 if [ "$mode" = --local ]; then
   source="${3:?local build directory required}"
   validate_build "$source"
-  mkdir -p "$site"
-  cp -R "$source/." "$site/"
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  node "$here/assemble-site.mjs" "$site" "$source" ${4:+"$4"}
   exit 0
 fi
 if [ -n "$mode" ]; then
-  echo "Usage: $0 SITE [--local BUILD]" >&2
+  echo "Usage: $0 SITE [--local BUILD [SHELL]]" >&2
   exit 2
 fi
 

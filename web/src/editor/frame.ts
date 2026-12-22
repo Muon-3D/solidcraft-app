@@ -30,8 +30,11 @@ export interface FrameEditorOptions {
 }
 
 const WATCH_MS = 150
-/** How long a frame may show neither a loading screen nor an API before it counts as not loaded. */
-const NO_PAGE_MS = 15_000
+/**
+ * How long a frame may show neither a loading screen nor an API before it counts as not loaded. Longer
+ * than the editor's worker waits (4 s and 20 s) before it starts the editor it kept.
+ */
+const NO_PAGE_MS = 30_000
 const HEARTBEAT_MS = 5000
 
 /** What the editor's own loading screen says (apps/solidcraft-web/index.html in the CAD source). */
@@ -392,6 +395,9 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
 
     async preferences(page) {
       await call((app) => app.request('ui.prefs', { open: page ?? 'General' }))
+      // The keys go to the dialog that just opened: the click that asked for it left them with the shell.
+      frame?.focus()
+      win()?.document?.getElementById('solidcraft_canvas')?.focus()
     },
 
     async theme(id) {

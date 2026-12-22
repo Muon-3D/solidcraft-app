@@ -3,39 +3,49 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 fixture="$(mktemp -d ./KAN-12372-test.XXXXXX)"
 trap 'rm -rf "$fixture"' EXIT
-mkdir "$fixture/build"
+node tests/stand-in.mjs "$fixture/build" >/dev/null
+node -e "import('./tests/stand-in.mjs').then(s => s.makeShell(process.argv[1]))" "$fixture/shell"
+assemble() { bash assemble.sh "$1" --local "$fixture/build" "$fixture/shell"; }
+refused() {
+  if assemble "$1"; then
+    echo "Expected the assembly to refuse: $2" >&2
+    exit 1
+  fi
+}
+cp "$fixture/build/index.html" "$fixture/index.html"
 printf '<title>SolidCraft</title>\n' >"$fixture/build/index.html"
-printf '{"name":"Muon CAD"}\n' >"$fixture/build/manifest.webmanifest"
-printf '<svg/>\n' >"$fixture/build/muon-cad-mark.svg"
-printf '// Service worker fixture\n' >"$fixture/build/sw.js"
-if bash assemble.sh "$fixture/site" --local "$fixture/build"; then
-  echo "Expected the assembly to reject the upstream product title" >&2
-  exit 1
-fi
+refused "$fixture/site" "the upstream product title"
 test ! -e "$fixture/site"
-printf '<title>Muon CAD</title>\n' >"$fixture/build/index.html"
+cp "$fixture/index.html" "$fixture/build/index.html"
 touch "$fixture/build/solidcraft-mark.svg"
-if bash assemble.sh "$fixture/site" --local "$fixture/build"; then
-  echo "Expected the assembly to reject the upstream mark" >&2
-  exit 1
-fi
+refused "$fixture/site" "the upstream mark"
 test ! -e "$fixture/site"
 rm "$fixture/build/solidcraft-mark.svg"
 mkdir "$fixture/build/images"
 touch "$fixture/build/images/solidcraft-mark-512.png"
-if bash assemble.sh "$fixture/site" --local "$fixture/build"; then
-  echo "Expected the assembly to reject nested upstream artwork" >&2
-  exit 1
-fi
+refused "$fixture/site" "nested upstream artwork"
 test ! -e "$fixture/site"
-rm "$fixture/build/images/solidcraft-mark-512.png"
+rm -r "$fixture/build/images"
 mkdir "$fixture/stale"
 ln -s missing "$fixture/stale/solidcraft-wordmark.svg"
-if bash assemble.sh "$fixture/stale" --local "$fixture/build"; then
-  echo "Expected the assembly to refuse a stale upstream mark" >&2
-  exit 1
-fi
+refused "$fixture/stale" "a stale upstream mark"
 test ! -e "$fixture/stale/index.html"
-bash assemble.sh "$fixture/site" --local "$fixture/build"
-diff -r "$fixture/build" "$fixture/site"
-echo 'Local assembly rejects upstream branding and copies the Muon CAD build'
+mkdir "$fixture/used"
+touch "$fixture/used/index.html"
+refused "$fixture/used" "a destination that is not empty"
+mv "$fixture/build/model.js" "$fixture/model.js"
+printf 'changed\n' >"$fixture/build/model.js"
+refused "$fixture/site" "a file that build.json does not list so"
+test ! -e "$fixture/site"
+test -z "$(find "$fixture" -name '.assembling-*')"
+mv "$fixture/model.js" "$fixture/build/model.js"
+# The old app may already be there, and stays.
+mkdir -p "$fixture/site/classic"
+echo old >"$fixture/site/classic/index.html"
+assemble "$fixture/site"
+test "$(cat "$fixture/site/classic/index.html")" = old
+# Only the three stamped files differ from the build.
+diff -r -x '*.br' -x '*.gz' -x index.html -x sw.js -x build.json -x compute-worker.js "$fixture/build" "$fixture/site/cad"
+grep -q '<meta name="muon-editor" content="[0-9a-f]\{16\}">' "$fixture/site/index.html"
+grep -q '/\* @build \*/ const RELEASE = "[0-9a-f]\{16\}"' "$fixture/site/sw.js"
+echo 'Local assembly rejects upstream branding and puts the shell at / and the editor at /cad/'

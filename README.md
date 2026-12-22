@@ -3,22 +3,25 @@
 This repository assembles the browser build from the [Muon fork of SolidCraft](https://github.com/Muon-3D/solidcraft).
 The CAD code, build instructions and asset audit live in that checkout.
 
-To assemble a local Trunk release without contacting a remote service:
+The site is the web shell at `/` and the editor at `/cad/`. To assemble a local Trunk release
+and open it on this computer, without contacting a remote service:
 
 ```sh
-bash assemble.sh site --local ../solidcraft/dist/web
+npm ci --ignore-scripts && npm --prefix web ci && npm run build:web
+npm run assemble       # ../solidcraft/dist/web into site/
+npm run serve          # http://127.0.0.1:8080/
 node tests/verify-build.mjs site ../solidcraft
 ```
 
-Run the check with Node.js 22 or later and the exact checkout that produced the release.
+[Hosting](docs/hosting.md) has the header rules, the nginx example and what replaces the Pages
+workflow. Run the check with Node.js 22 or later and the exact checkout that produced the release.
 It compares the install icons and mark with the source, verifies the offline file digests
 and checks that the Wasm includes the MIT and Apache licences, NOTICE, third-party texts and attribution table.
-For a quick check without a build, run `bash tests/assemble-local.sh`.
+For a quick check without a build, run `npm test`.
 See [local build notes](docs/local-build.md) for the browser tests and memory settings.
 The [editor guide](docs/editor.md) shows the sample and the expected result of a
 round trip through the browser API.
 
-Serve the assembled directory on localhost to exercise browser storage and installation.
 The assembly checks the Muon CAD product title, manifest and mark before copying the build.
 The release path selects a stable release or release candidate from the Muon fork
 and verifies its release checksum before assembly. The source fork must first publish

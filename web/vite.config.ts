@@ -55,6 +55,7 @@ export default defineConfig(({ command }) => {
   return {
     plugins: [productName, dropFakeEditor, ...(build ? [localEditor(build)] : [])],
     define: {
+      __SHELL_WORKER__: JSON.stringify(command === 'build'),
       __EDITOR_URL__: JSON.stringify(fake ? '/fake-editor/index.html' : '/cad/?embed=editor'),
       __EDITOR_COMPAT_URL__: JSON.stringify(fake ? '/fake-editor/index.html' : '/cad/?embed=editor&webgl'),
     },

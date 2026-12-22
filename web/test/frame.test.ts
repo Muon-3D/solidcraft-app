@@ -122,7 +122,10 @@ describe('the frame port', () => {
     const { port, window } = harness({})
     window.solidcraft = undefined
     port.start()
-    await vi.advanceTimersByTimeAsync(20_000)
+    // Not while the editor's worker may still be waiting before it starts the editor it kept (24 s).
+    await vi.advanceTimersByTimeAsync(25_000)
+    expect(port.progress.value.phase).not.toBe('failed')
+    await vi.advanceTimersByTimeAsync(10_000)
     expect(port.progress.value).toMatchObject({ phase: 'failed', error: 'The editor page did not load' })
   })
 

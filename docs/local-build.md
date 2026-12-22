@@ -13,25 +13,26 @@ cargo xtask web-api-test --site dist/web --smoke
 cargo xtask web-api-test --site dist/web
 cargo xtask web-offline-test --site dist/web
 cd ../solidcraft-app
-npm ci --ignore-scripts
+npm ci --ignore-scripts && npm --prefix web ci
 npm test
-bash assemble.sh site --local ../solidcraft/dist/web
+npm run build:web
+npm run assemble
 npm run test:build
 npm run test:editor
-python3 -m http.server 8080 --bind 127.0.0.1 --directory site
+npm run serve
 ```
 
 Use a clean output directory when switching builds. Visit
 [localhost](http://127.0.0.1:8080/) in a browser with WebGPU or WebGL 2.
-The test server binds to loopback. The local assembly path skips release lookup
+The server binds to loopback ([hosting](hosting.md)). The local assembly path skips release lookup
 and deployment.
 
 The browser test uses the development dependency `playwright-core` 1.62.1
 (Apache-2.0) with an installed Chromium. Set `CHROME` to its executable if
-needed. The test starts a loopback server, checks the title and body count
-in each view, resizes the sample and exercises undo, redo and save/reopen in
-the embedded editor. It blocks nonlocal requests. To take fresh screenshots
-in a separate directory, run `npm run test:editor -- site captures`.
+needed. It serves the site with its own headers, opens a design in the shell, and
+exercises undo, redo, download, reopen and the preferences dialog. It refuses
+policy violations and nonlocal requests. To take screenshots in a separate
+directory, run `npm run test:editor -- site captures`.
 
 ## On a machine with limited memory
 

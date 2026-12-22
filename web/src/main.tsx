@@ -49,7 +49,7 @@ if (wanted) {
 }
 // Another tab may have saved or deleted since this list was drawn.
 addEventListener('focus', () => { void session.refresh() })
-const theme = createTheme((id) => { port.theme(id).catch(() => {}) })
+const theme = createTheme((id, chosen) => { port.theme(id, chosen).catch(() => {}) })
 
 const root = document.getElementById('app')!
 root.textContent = '' // The name shown while this script loaded.

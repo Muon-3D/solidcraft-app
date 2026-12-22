@@ -83,6 +83,10 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
   let files = 0
   let wantedTheme: EditorThemeId | null = null
   let themed: Promise<void> = Promise.resolve()
+  /** A press on the Theme switch the editor has not had yet. */
+  let takeOver = false
+  let unsent = false
+  let fallback: string | undefined
   let pointer = false
   const activity = new Set<() => void>()
 
@@ -222,7 +226,7 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     // Said to be ready only once it wears our colours. A theme that fails does not hold it back.
     set({ phase: 'starting', received: 0, total: null })
     const painted = () => { timers.setTimeout(show, PAINT_MS) }
-    applyTheme(wantedTheme, false).then(painted, painted)
+    applyTheme().then(painted, painted)
   }
 
   function emit(state: DesignState) {
@@ -238,6 +242,7 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
       if (mine === generation) pollTimer = timers.setTimeout(() => poll(mine), can.push ? HEARTBEAT_MS : POLL_MS)
     }
     if (!visible()) return again()
+    if (unsent) applyTheme().catch(() => {})
     port.state().then(
       (state) => {
         if (mine !== generation) return
@@ -258,15 +263,18 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
   }
 
   /** One at a time, so a switch made during start lands after it. */
-  function applyTheme(id: EditorThemeId, chosen: boolean) {
+  function applyTheme() {
+    unsent = false
     themed = themed.catch(() => {}).then(async () => {
       const ask = (params: object) => call((app) => app.request('ui.prefs', params))
+      const chosen = takeOver
       try {
-        await applyLook(ask, id, chosen)
+        fallback = await applyLook(ask, wantedTheme!, chosen, fallback)
+        if (chosen) takeOver = false
       } catch (error) {
-        if ((error as EditorError).kind !== 'refused') throw error
-        // A build that cannot take our themes keeps its own dark and light.
-        await ask({ theme: id === 'muon-light' ? 'light' : 'dark' })
+        // No answer, as from a hidden tab: tried again once the editor can be seen.
+        unsent = (error as EditorError).kind !== 'refused'
+        throw error
       }
     })
     return themed
@@ -416,10 +424,10 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
       win()?.document?.getElementById('solidcraft_canvas')?.focus()
     },
 
-    async theme(id) {
-      const switched = wantedTheme !== null && wantedTheme !== id
+    async theme(id, chosen = false) {
       wantedTheme = id
-      if (ready) await applyTheme(id, switched)
+      takeOver ||= chosen
+      if (ready) await applyTheme()
     },
 
     onActivity(listener) {

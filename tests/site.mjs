@@ -219,8 +219,8 @@ await check('a narrow window gets the new shell without the editor', async (page
   await page.setViewportSize({ width: 390, height: 844 })
   await deploy('two')
   await page.reload()
-  // A phone has no modelling, so its start page offers no New design.
-  await page.getByText('Open this on a computer to edit.').waitFor()
+  // A narrow window has no modelling, so its start page offers no New design.
+  await page.getByText('Make this window wider to edit.').waitFor()
   assert.notEqual(await wanted(page), before)
   assert.equal(await page.locator('iframe').count(), 0)
 })

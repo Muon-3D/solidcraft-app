@@ -3,6 +3,11 @@ import { Button } from './Button.tsx'
 import { Icon } from './Icon.tsx'
 import { Loading } from './Loading.tsx'
 
+/** Why a narrow window does not edit: a phone needs a computer, a desktop only needs more room. */
+export const elsewhere = (touch: boolean) => (touch ? 'Open this on a computer to edit' : 'Make this window wider to edit')
+/** A finger for a pointer: a phone or a tablet, not a desktop window made narrow. */
+export const touchDevice = () => matchMedia('(pointer: coarse)').matches
+
 /** The engine's reason as a sentence, without the address of the file that failed. */
 export function readable(error: string): string {
   const plain = error.replace(/\s*fetching '[^']*'/, '').trim()
@@ -47,7 +52,7 @@ export function EditorCover({ session, small }: { session: Session; small: boole
   if (small) {
     return (
       <div class="cover">
-        <h2>Open this on a computer to edit</h2>
+        <h2>{elsewhere(touchDevice())}</h2>
         <p class="muted">The modelling editor needs a larger screen.</p>
         <Button onClick={session.home}>Back to home</Button>
       </div>

@@ -9,7 +9,8 @@ export const parseChoice = (value: string | null): ThemeChoice => (value === 'li
 export const resolveTheme = (choice: ThemeChoice, systemLight: boolean): 'dark' | 'light' =>
   choice === 'light' || (choice === 'auto' && systemLight) ? 'light' : 'dark'
 
-export function createTheme(apply: (editorTheme: EditorThemeId) => void) {
+/** `chosen` is true only for a person's own press on the switch, never for the system changing. */
+export function createTheme(apply: (editorTheme: EditorThemeId, chosen: boolean) => void) {
   const media = matchMedia('(prefers-color-scheme: light)')
   const systemLight = signal(media.matches)
   media.addEventListener('change', () => { systemLight.value = media.matches })
@@ -17,13 +18,14 @@ export function createTheme(apply: (editorTheme: EditorThemeId) => void) {
   try { stored = localStorage.getItem(THEME_KEY) } catch { /* storage may be refused */ }
   const choice = signal(parseChoice(stored))
   const theme = computed(() => resolveTheme(choice.value, systemLight.value))
+  const editorTheme = (name: 'dark' | 'light'): EditorThemeId => (name === 'light' ? 'muon-light' : 'muon-dark')
 
   effect(() => {
     const name = theme.value
     document.documentElement.dataset.theme = name
     const ground = getComputedStyle(document.documentElement).getPropertyValue('--m3d-bg').trim()
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ground)
-    apply(name === 'light' ? 'muon-light' : 'muon-dark')
+    apply(editorTheme(name), false)
   })
 
   return {
@@ -31,6 +33,8 @@ export function createTheme(apply: (editorTheme: EditorThemeId) => void) {
     set(next: ThemeChoice) {
       choice.value = next
       try { localStorage.setItem(THEME_KEY, next) } catch { /* kept for this visit only */ }
+      // Said even when the colours do not change, as from Dark to Auto at night.
+      apply(editorTheme(theme.peek()), true)
     },
   }
 }

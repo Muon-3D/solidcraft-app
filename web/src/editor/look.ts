@@ -5,8 +5,6 @@ import light from './themes/muon-light.json'
 import type { EditorThemeId } from './port.ts'
 
 const THEMES = { 'muon-dark': dark, 'muon-light': light } as const
-/** What a new editor starts with: nobody chose these, so ours replaces them. */
-const DEFAULTS = ['dark', 'light', 'system']
 const PARTS = ['name', 'base', 'colors', 'radii', 'icon_palette'] as const
 
 type Ask = (params: object) => Promise<any>
@@ -18,9 +16,13 @@ const same = (a: unknown, b: unknown): boolean =>
 
 /**
  * Installs or updates our themes and puts `wanted` on. Themes a person imported stay. A theme a
- * person chose in the editor's preferences stays too, until they use the Theme switch (`chosen`).
+ * person chose in the editor's preferences stays too, until they press the Theme switch (`chosen`).
+ * Each request that imports also says which theme is to be on, so a lost answer leaves it right.
+ *
+ * Returns the editor's own dark or light where the page had to put that on instead; give it back as
+ * `fallback` next time.
  */
-export async function applyLook(ask: Ask, wanted: EditorThemeId, chosen: boolean): Promise<void> {
+export async function applyLook(ask: Ask, wanted: EditorThemeId, chosen: boolean, fallback?: string): Promise<string | undefined> {
   const prefs = (await ask({})) ?? {}
   const current: string = prefs.theme
   const custom: { id?: string }[] = Array.isArray(prefs.custom_themes) ? prefs.custom_themes : []
@@ -29,15 +31,30 @@ export async function applyLook(ask: Ask, wanted: EditorThemeId, chosen: boolean
   // A build that carries our themes itself lists them without holding an imported copy.
   const builtIn = (id: string) => ids.includes(id) && !held(id)
   const met = Object.keys(THEMES).some((id) => held(id) || builtIn(id))
-  const follow = chosen || current in THEMES || (!met && DEFAULTS.includes(current))
-  let now = current
-  for (const [id, theme] of Object.entries(THEMES)) {
-    const found = held(id) as Record<string, unknown> | undefined
-    if (builtIn(id) || (found && PARTS.every((part) => same(theme[part], found[part])))) continue
-    // Importing also turns the theme on.
-    await ask({ theme_import: theme })
-    now = id
-  }
+  // A new editor's own settings, which nobody chose. "System", light, or a day or night theme somebody did.
+  const untouched = current === 'dark' && (prefs.theme_day ?? 'light') === 'light' && (prefs.theme_night ?? 'dark') === 'dark'
+  const follow = chosen || current in THEMES || current === fallback || (!met && untouched)
   const target = follow ? wanted : current
-  if (now !== target) await ask({ theme: target })
+  const missing = Object.entries(THEMES)
+    .filter(([id, theme]) => {
+      const found = held(id) as Record<string, unknown> | undefined
+      return !builtIn(id) && !(found && PARTS.every((part) => same(theme[part], found[part])))
+    })
+    // The wanted one first: only then can the first request choose it.
+    .sort(([id]) => (id === wanted ? -1 : 1))
+  try {
+    for (const [, theme] of missing) await ask({ theme_import: theme, theme: target })
+    if (!missing.length && current !== target) await ask({ theme: target })
+  } catch (error) {
+    if ((error as { kind?: string }).kind !== 'refused') throw error
+    // No room, or a build that cannot take themes. A theme of their own stays.
+    if (!follow) return
+    if (held(wanted) || builtIn(wanted)) {
+      await ask({ theme: wanted })
+      return
+    }
+    const own = wanted === 'muon-light' ? 'light' : 'dark'
+    await ask({ theme: own })
+    return own
+  }
 }

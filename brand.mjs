@@ -13,6 +13,13 @@ export const PRODUCT_NAME = 'Design'
 export const BRANDED = ['index.html', 'manifest.webmanifest', 'muon-cad-mark.svg']
 export const rename = (text) => text.replaceAll(ENGINE_NAME, PRODUCT_NAME)
 
+/** The editor's service worker with `files` as its offline list. */
+export function relist(script, files) {
+  const line = /^(\/\* @build \*\/ const VERSION = .*, FILES = ).*;$/m
+  assert.match(script, line, 'The engine’s sw.js no longer has the line that lists its files')
+  return script.replace(line, (_, start) => `${start}${JSON.stringify(files)};`)
+}
+
 /** Renames the files in `folder` and returns the offline list `files` with their new digests. */
 export function brandEditor(folder, files) {
   const changed = new Map()
@@ -39,7 +46,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (existsSync(list)) {
     writeFileSync(list, JSON.stringify(build))
     const script = join(folder, 'sw.js')
-    writeFileSync(script, readFileSync(script, 'utf8').replace(/^(\/\* @build \*\/ const VERSION = .*, FILES = ).*;$/m,
-      (_, start) => `${start}${JSON.stringify(build.files)};`))
+    writeFileSync(script, relist(readFileSync(script, 'utf8'), build.files))
   }
 }

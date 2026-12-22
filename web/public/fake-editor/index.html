@@ -107,7 +107,7 @@
           if (upstream) throw new Error('unknown preference `theme_import`')
           const id = p.theme_import.name.toLowerCase().replaceAll(' ', '-')
           prefs.custom_themes = [...prefs.custom_themes.filter((theme) => theme.id !== id), { ...p.theme_import, id }]
-          p = { ...p, theme: id }
+          p = { ...p, theme: p.theme ?? id }
         }
         if (p.theme) {
           if (upstream && !['dark', 'light'].includes(p.theme)) throw new Error('no theme ' + p.theme)

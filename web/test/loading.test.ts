@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { readable } from '../src/ui/EditorState.tsx'
+import { elsewhere, readable } from '../src/ui/EditorState.tsx'
 import { announcement, largeText, loadingText } from '../src/ui/Loading.tsx'
 
 const at = (phase: 'downloading' | 'starting', received: number, total: number | null) => ({ phase, received, total })
 
 describe('the loading words', () => {
+  it('sends a phone to a computer, and asks a narrow desktop window to be wider', () => {
+    expect(elsewhere(true)).toBe('Open this on a computer to edit')
+    expect(elsewhere(false)).toBe('Make this window wider to edit')
+  })
   it('gives the reason for a failed start without the address', () => {
     expect(readable("failed to fetch Wasm: 500 Internal Server Error fetching 'http://x/cad/a_bg.wasm'"))
       .toBe('Failed to fetch Wasm: 500 Internal Server Error')

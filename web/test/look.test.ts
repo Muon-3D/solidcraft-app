@@ -6,11 +6,12 @@ import light from '../src/editor/themes/muon-light.json'
 const slug = (name: string) => name.toLowerCase().replace(/\s+/g, '-')
 
 /** `ui.prefs` as the editor answers it: importing adds or replaces by id and turns the theme on. */
-function editor(start: { theme?: string; custom_themes?: any[] } = {}) {
-  const prefs = { theme: start.theme ?? 'dark', custom_themes: [...(start.custom_themes ?? [])] }
+function editor(start: { theme?: string; theme_day?: string; theme_night?: string; custom_themes?: any[]; full?: boolean } = {}) {
+  const prefs = { theme: 'dark', theme_day: 'light', theme_night: 'dark', ...start, custom_themes: [...(start.custom_themes ?? [])] }
   const sent: any[] = []
   const ask = async (params: any) => {
     if (Object.keys(params).length) sent.push(params)
+    if (params.theme_import && start.full) throw Object.assign(new Error('at most 64 imported themes'), { kind: 'refused' })
     if (params.theme_import) {
       const { format: _f, order: _o, provenance: _p, ...theme } = params.theme_import
       const id = slug(theme.name)
@@ -30,7 +31,8 @@ describe('our editor themes', () => {
   it('installs both in a new editor and puts the wanted one on', async () => {
     const app = editor()
     await applyLook(app.ask, 'muon-light', false)
-    expect(imports(app.sent)).toEqual(['Muon Dark', 'Muon Light'])
+    // The wanted one first, so the first request can already choose it.
+    expect(imports(app.sent)).toEqual(['Muon Light', 'Muon Dark'])
     expect(app.prefs.theme).toBe('muon-light')
   })
 
@@ -67,5 +69,33 @@ describe('our editor themes', () => {
     const app = editor({ theme: 'mine', custom_themes: installed() })
     await applyLook(app.ask, 'muon-light', true)
     expect(app.prefs.theme).toBe('muon-light')
+  })
+
+  it('respects system, and a day and night choice, made before we were there', async () => {
+    for (const start of [{ theme: 'system' }, { theme: 'light' }, { theme: 'dark', theme_day: 'mine' }, { theme: 'dark', theme_night: 'mine' }]) {
+      const app = editor(start)
+      await applyLook(app.ask, 'muon-light', false)
+      expect(app.prefs.theme).toBe(start.theme)
+    }
+  })
+
+  it('chooses the theme in the same request as each import, so a lost answer leaves it right', async () => {
+    for (const [start, expected] of [[{ theme: 'dark' }, 'muon-light'], [{ theme: 'mine' }, 'mine']] as const) {
+      const app = editor(start)
+      await applyLook(app.ask, 'muon-light', false)
+      expect(app.sent.map((params) => params.theme)).toEqual([expected, expected])
+    }
+  })
+
+  it('a refused import leaves their theme, and falls back only when the switch is followed', async () => {
+    const theirs = editor({ theme: 'mine', full: true })
+    await applyLook(theirs.ask, 'muon-light', false)
+    expect(theirs.prefs.theme).toBe('mine')
+    const fresh = editor({ full: true })
+    expect(await applyLook(fresh.ask, 'muon-light', false)).toBe('light')
+    expect(fresh.prefs.theme).toBe('light')
+    // What the page itself put on still follows the system.
+    await applyLook(fresh.ask, 'muon-dark', false, 'light')
+    expect(fresh.prefs.theme).toBe('dark')
   })
 })

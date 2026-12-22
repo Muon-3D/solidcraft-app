@@ -12,6 +12,8 @@ export interface DesignState {
   inProgress: boolean
   /** Work under way that may still change the design. Null when this editor cannot say. */
   computing?: boolean | null
+  /** A feature's editor is open: the design that can be exported is rolled back to it. */
+  featureEditing?: boolean
 }
 export interface DesignSnapshot extends DesignState { name: string; format: 'sc' | 'json'; bytes: Uint8Array<ArrayBuffer> }
 export interface DesignInput { bytes: Uint8Array<ArrayBuffer>; format: 'sc' | 'json'; name: string }
@@ -64,4 +66,4 @@ export const POLL_MS = 1000
 export const PICTURE_LIMIT = 1024 * 1024
 
 export const sameState = (a: DesignState, b: DesignState) =>
-  a.documentId === b.documentId && a.revision === b.revision && a.inProgress === b.inProgress && a.computing === b.computing
+  a.documentId === b.documentId && a.revision === b.revision && a.inProgress === b.inProgress && a.computing === b.computing && a.featureEditing === b.featureEditing

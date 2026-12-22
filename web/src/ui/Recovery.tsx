@@ -57,7 +57,7 @@ function Card({ session, head, small }: { session: Session; head: DraftHead; sma
   const state = session.saveState.value
   const note = current && state
     ? `Open now · ${state.kind === 'saved' ? 'saved ' + when(state.at) : saveText(state).toLowerCase()}`
-    : `Saved ${when(head.savedAt)} · ${size(head.size)}`
+    : `Saved ${when(head.savedAt)}${head.midEdit ? ' while a feature was being edited' : ''} · ${size(head.size)}`
   const openIt = () => (current ? session.resume() : void session.openDraft(head.id, head.name))
   return (
     <li>
@@ -106,7 +106,7 @@ export function EarlierCopies({ session }: { session: Session }) {
         <ul>
           {copies.map((copy) => (
             <li key={copy.seq}>
-              <span>{when(copy.savedAt)}<span class="muted small"> · {size(copy.size)}</span></span>
+              <span>{when(copy.savedAt)}<span class="muted small"> · {size(copy.size)}{copy.beforeEdit ? ' · before a feature was edited' : ''}</span></span>
               {!small && <Button onClick={() => session.openCopy(head.id, copy.name, copy.seq)}>Open a copy</Button>}
               <Button variant="ghost" icon="download" label={`Download the copy from ${when(copy.savedAt)}`}
                 onClick={() => void session.downloadDraft(head.id, copy.seq)} />

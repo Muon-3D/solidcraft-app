@@ -12,6 +12,8 @@ const TIMEOUT_MS = 30_000
 export interface PutResult {
   /** False when there was no stored draft of this id before the write. */
   found: boolean
+  /** Which copy was written. */
+  seq: number
   /** What the store now has beside the design: for a draft already stored, what it had. */
   kept: Required<DraftPatch>
 }
@@ -32,6 +34,13 @@ export interface DraftStore {
   remove(id: string): Promise<void>
   readCopy(id: string, seq: number): Promise<Draft | null>
   has(id: string): Promise<boolean>
+  /** What the store has beside a design. Null when there is no such draft. */
+  beside(id: string): Promise<Required<DraftPatch> | null>
+  /**
+   * Holds the copy from before a feature was edited (`seq` null: the newest) until `until`, or
+   * lets it go. Apart from `pin`, so neither undoes the other. Resolves with the copy's `seq`.
+   */
+  holdBeforeEdit(id: string, seq: number | null, until: number | null): Promise<number | null>
   usage(): Promise<{ drafts: number; bytes: number }>
   /** Drops checkpoints older than 30 days, or all of them. The two newest copies always stay. */
   prune(all?: boolean): Promise<void>
@@ -48,6 +57,7 @@ interface CopyInfo {
   revision: number
   checkpoint: boolean
   pinnedUntil?: number
+  beforeEditUntil?: number
 }
 type Head = DraftHead & { copies: CopyInfo[] }
 type Copy = Draft & { seq: number }
@@ -89,7 +99,7 @@ function spread(checkpoints: CopyInfo[], now: number): CopyInfo[] {
 function keep(copies: CopyInfo[], bad: Set<number>, now: number, all: boolean): Set<number> {
   const newest = copies.filter((copy) => !bad.has(copy.seq)).sort((a, b) => b.seq - a.seq)
   const kept = new Set(newest.slice(0, COPIES_KEPT).map((copy) => copy.seq))
-  for (const copy of newest) if ((copy.pinnedUntil ?? 0) > now) kept.add(copy.seq)
+  for (const copy of newest) if (Math.max(copy.pinnedUntil ?? 0, copy.beforeEditUntil ?? 0) > now) kept.add(copy.seq)
   if (!all) for (const copy of spread(newest.filter((c) => c.checkpoint), now)) kept.add(copy.seq)
   return kept
 }
@@ -208,7 +218,7 @@ export function createDraftStore({ factory = globalThis.indexedDB, name = DATABA
         const rest = head ? { ...written, ...beside(head) } : written
         copies.add({ ...rest, bytes, seq } satisfies Copy)
         heads.put({ ...rest, seq, size: bytes.byteLength, copies: all.filter((copy) => kept.has(copy.seq)) } satisfies Head)
-        done({ found: head !== undefined, kept: beside(rest) })
+        done({ found: head !== undefined, seq, kept: beside(rest) })
       })
     }).then((result) => {
       seen.set(draft.id, seq)
@@ -271,9 +281,9 @@ export function createDraftStore({ factory = globalThis.indexedDB, name = DATABA
       if (!head) return []
       const { copies, ...rest } = head
       return copies
-        .filter((copy) => (copy.checkpoint || copy.pinnedUntil !== undefined) && copy.seq !== head.seq)
+        .filter((copy) => (copy.checkpoint || copy.pinnedUntil !== undefined || copy.beforeEditUntil !== undefined) && copy.seq !== head.seq)
         .sort((a, b) => b.seq - a.seq)
-        .map(({ checkpoint: _, pinnedUntil: __, ...copy }) => ({ ...rest, ...copy }))
+        .map(({ checkpoint: _, pinnedUntil: __, beforeEditUntil, ...copy }) => ({ ...rest, ...copy, beforeEdit: beforeEditUntil !== undefined }))
     },
 
     async readCopy(id, seq) {
@@ -304,6 +314,26 @@ export function createDraftStore({ factory = globalThis.indexedDB, name = DATABA
           if (!head || !copy) return
           if (until === null) delete copy.pinnedUntil
           else copy.pinnedUntil = until
+          heads.put(head)
+        })
+      })
+    },
+
+    async beside(id) {
+      const head = await readHead(id)
+      return head ? beside(head) : null
+    },
+
+    holdBeforeEdit(id, seq, until) {
+      return transaction<number | null>('readwrite', (tx, done, abort) => {
+        const heads = tx.objectStore('heads')
+        done(null)
+        then(heads.get(id) as IDBRequest<Head | undefined>, abort, (head) => {
+          const copy = head?.copies.find((c) => c.seq === (seq ?? head.seq))
+          if (!head || !copy) return
+          done(copy.seq)
+          if (until === null) delete copy.beforeEditUntil
+          else copy.beforeEditUntil = until
           heads.put(head)
         })
       })

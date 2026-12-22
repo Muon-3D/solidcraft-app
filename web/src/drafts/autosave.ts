@@ -1,5 +1,5 @@
 import { effect, signal, type ReadonlySignal } from '@preact/signals'
-import type { DesignState, ShellEditorPort } from '../editor/port.ts'
+import { sameState, type DesignState, type ShellEditorPort } from '../editor/port.ts'
 import { StoreError, sha256, type Draft, type DraftMeta, type StoreErrorKind } from './model.ts'
 import type { DraftStore } from './store.ts'
 
@@ -18,6 +18,9 @@ export const CHECK_MS = 5000
 export const BUSY_LIMIT_MS = 30_000
 /** After something is typed or clicked, when to look whether it changed anything. */
 const LOOK_MS = 200
+/** Long enough for the editor to draw a frame, and so to handle a click it had not yet. */
+const FRAME_MS = 50
+const HOLD_MS = 30 * 24 * 3600_000
 const RETRY_MS = [5000, 15_000, 30_000]
 
 export type SaveFailure = Exclude<StoreErrorKind, 'damaged'> | 'editor'
@@ -26,6 +29,7 @@ export type SaveState =
   | { kind: 'empty' } // a new design nobody has changed: there is nothing to keep
   | { kind: 'editing' }
   | { kind: 'saved'; at: number }
+  | { kind: 'midEdit'; at: number } // written while a feature was open, so rolled back to it
   | { kind: 'unfinished'; at: number } // the editor has been working too long to have it all written
   | { kind: 'unsure'; at: number } // written, but the editor cannot say whether that is all
   | { kind: 'failed'; reason: SaveFailure }
@@ -54,6 +58,8 @@ export interface AutosaveOptions {
   onWritten?(draft: Draft): void
   /** True while the person is dragging in the editor. */
   busy?: () => boolean
+  /** Resolves once the editor has had time to draw a frame. */
+  frame?: () => Promise<void>
   /** The editor is now showing a different document, which this autosave will not write. */
   onReplaced?(state: DesignState): void
   /** The stored draft vanished while open. It is being written again. */
@@ -69,6 +75,8 @@ export interface Autosave {
   flush(): Promise<Draft>
   /** Writes only if there is something not yet written. Rejects if it cannot be. */
   settle(): Promise<void>
+  /** Changes what the draft keeps beside the design, without writing the design. */
+  keep(meta: Partial<DraftMeta>): Promise<void>
   /** Replaces what the draft keeps beside the design, and writes it. */
   update(meta: Partial<DraftMeta>): Promise<Draft>
   /** Holds off while the editor is being given another design; `resume` if that fails. */
@@ -103,6 +111,12 @@ export function createAutosave(options: AutosaveOptions): Autosave {
   let busySince: number | null = null
   /** Something was done in the editor and it has not been asked since. */
   let looking = false
+  const frame = options.frame ?? (() => new Promise<void>((resolve) => setTimeout(resolve, FRAME_MS)))
+  /** The newest copy written with no feature open. */
+  let cleanSeq: number | null = null
+  /** The copy held while a feature is edited. */
+  let heldSeq: number | null = null
+  let storedMidEdit = false
 
   const behind = () => owed || latest.revision !== (durable ?? options.opened).revision
   const busy = (of: DesignState) => of.inProgress || of.computing === true
@@ -113,17 +127,28 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     const at = savedAt.peek()
     if (at === null) state.value = { kind: 'empty' }
     else if (latest.computing === null) state.value = { kind: 'unsure', at }
+    else if (latest.featureEditing) state.value = { kind: 'midEdit', at }
     else state.value = { kind: 'saved', at }
   }
 
   /** Takes in what the editor says now. */
   function note(next: DesignState) {
+    // A feature has just been opened: what was written before it is not to be written away.
+    if (next.featureEditing && !latest.featureEditing) hold()
     latest = next
     if (!busy(next)) busySince = null
     else busySince = Math.min(busySince ?? now(), now())
   }
 
   const sleep = (ms: number) => new Promise<void>((resolve) => { options.setTimer(resolve, ms) })
+
+  /** In line with the writes, so that it is done before the next one can drop the copy. */
+  function hold() {
+    writing = writing.then(async () => {
+      if (stopped) return
+      heldSeq = await store.holdBeforeEdit(meta.id, cleanSeq, now() + HOLD_MS)
+    }).catch(() => {})
+  }
 
   function wait(ms: number) {
     cancel?.()
@@ -147,7 +172,14 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     const was = busySince !== null
     note(next)
     const failing = state.peek().kind === 'failed'
-    if (moved) {
+    // The feature was closed: write the whole design again, changed or not.
+    if (storedMidEdit && !next.featureEditing) {
+      owed = true
+      changedAt = now()
+      firstAt ??= changedAt
+      if (!failing) state.value = { kind: 'editing' }
+      schedule()
+    } else if (moved) {
       changedAt = now()
       firstAt ??= changedAt
       // A failure stays on show until a write succeeds.
@@ -215,6 +247,10 @@ export function createAutosave(options: AutosaveOptions): Autosave {
       // While paused the editor may already hold the next design.
       if (stopped || paused) throw new StoreError('failed', 'This design is no longer open.')
       cancel?.()
+      const before = await port.state().catch(() => null)
+      if (before && before.documentId === document && !paused) note(before)
+      const midEdit = latest.featureEditing === true
+      if (midEdit && heldSeq === null) heldSeq = await store.holdBeforeEdit(meta.id, cleanSeq, now() + HOLD_MS)
       const started = now()
       const snapshot = await port.snapshot()
       const took = now() - started
@@ -226,12 +262,14 @@ export function createAutosave(options: AutosaveOptions): Autosave {
       const draft: Draft = {
         ...meta,
         name: snapshot.name, format: snapshot.format, bytes: snapshot.bytes, sha256: await sha256(snapshot.bytes),
-        revision: snapshot.revision, savedAt: now(),
+        revision: snapshot.revision, savedAt: now(), midEdit,
       }
       if (stopped) throw new StoreError('failed', 'This design is no longer open.')
-      const { found, kept } = await store.put(draft)
+      const { found, seq, kept } = await store.put(draft)
       // What the store has beside the design may be newer than what is held here.
       Object.assign(draft, kept)
+      meta = { ...meta, ...kept }
+      storedMidEdit = midEdit
       if (!found && savedAt.peek() !== null) options.onVanished?.()
       durable = { documentId: document, revision: snapshot.revision, inProgress: false }
       owed = false
@@ -244,6 +282,14 @@ export function createAutosave(options: AutosaveOptions): Autosave {
       const current = await port.state().catch(() => null)
       if (stopped) return draft
       if (current && current.documentId === document) note(current)
+      if (current && !midEdit && !current.featureEditing) {
+        cleanSeq = seq
+        // Held by this page, and no longer the only whole copy.
+        if (heldSeq !== null) {
+          await store.holdBeforeEdit(meta.id, heldSeq, null).catch(() => {})
+          heldSeq = null
+        }
+      }
       if (!current) {
         state.value = { kind: 'unsure', at: draft.savedAt }
       } else if (busy(latest)) {
@@ -277,8 +323,10 @@ export function createAutosave(options: AutosaveOptions): Autosave {
   function check() {
     cancelCheck = options.setTimer(async () => {
       if (stopped) return
-      if (!paused && ['saved', 'unsure'].includes(state.peek().kind) && !(await store.has(meta.id).catch(() => true))) {
-        if (stopped) return
+      // Also learns what was changed beside the design, to write it again should the draft go.
+      const kept = await store.beside(meta.id).catch(() => undefined)
+      if (kept) meta = { ...meta, ...kept }
+      if (!stopped && !paused && kept === null && ['saved', 'unsure', 'midEdit'].includes(state.peek().kind)) {
         options.onVanished?.()
         savedAt.value = null
         durable = null
@@ -328,8 +376,18 @@ export function createAutosave(options: AutosaveOptions): Autosave {
         if (current.documentId !== document) break
         note(current)
         looking = false
+        if (!busy(current)) {
+          // It answers before it handles the clicks of the same frame: ask again after one.
+          await frame()
+          const again = await port.state()
+          if (again.documentId !== document) break
+          note(again)
+          // Something was still to be handled: the frame has been waited, so just look again.
+          if (!sameState(current, again) && now() - started < BUSY_LIMIT_MS) continue
+          if (!busy(again)) break
+        }
         // A long command is waited for, so that what it makes is written.
-        if (!busy(current) || Math.max(waited, now() - started) >= BUSY_LIMIT_MS) break
+        if (Math.max(waited, now() - started) >= BUSY_LIMIT_MS) break
         await sleep(HELD_MS)
         waited += HELD_MS
       }
@@ -340,6 +398,19 @@ export function createAutosave(options: AutosaveOptions): Autosave {
         throw new StoreError('failed', 'The editor is still working.')
       }
       if (behind()) throw new StoreError('failed', 'The design is still changing.')
+      if (latest.featureEditing) {
+        rest()
+        throw new StoreError('failed', 'A feature is being edited.')
+      }
+    },
+    keep(next) {
+      const done = writing.then(async () => {
+        const { id: _, ...patch } = next
+        await store.patch(meta.id, patch)
+        meta = { ...meta, ...next, id: meta.id }
+      })
+      writing = done.catch(() => {})
+      return done
     },
     async update(next) {
       meta = { ...meta, ...next, id: meta.id }

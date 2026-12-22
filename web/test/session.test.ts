@@ -36,6 +36,8 @@ function setup({ small = false, hosted = true, where = world() } = {}) {
 type Tab = ReturnType<typeof setup>
 
 const idle = async (session: Session) => {
+  // Long enough for a choice to take its lock and begin.
+  await settle()
   await until(() => !session.working.value && !session.pending.value, 'the session')
   await settle()
 }
@@ -365,6 +367,52 @@ describe('session', () => {
     await tab.port.run('solid.box')
     expect(await tab.session.setOwner('account-1', 'close')).toBe(false)
     expect(tab.session.design.value?.id).toBe(id)
+  })
+
+  it('leaves the owner alone when the design cannot be written', async () => {
+    const tab = setup()
+    const id = await bracket(tab)
+    quotaFull()
+    await tab.port.run('solid.box')
+    expect(await tab.session.setOwner('account-1', 'keep')).toBe(false)
+    expect(tab.session.owner.value).toBeNull()
+    expect((await tab.store.read(id))!.owner).toBeNull()
+    expect((await tab.store.list(null)).map((d) => d.id)).toEqual([id])
+  })
+
+  it('cancels a file still opening when who is signed in changes', async () => {
+    const tab = setup()
+    const id = await bracket(tab)
+    const open = tab.port.open
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    let loading = false
+    tab.port.open = async (input) => { loading = true; await held; return open(input) }
+    tab.session.openFile(file('Plate.sc', saved))
+    await until(() => loading, 'the load')
+    expect(await tab.session.setOwner('account-1', 'close')).toBe(true)
+    release()
+    await settle()
+    await settle()
+    expect(tab.session.design.value).toBeNull()
+    expect(tab.session.view.value).toBe('home')
+    expect(tab.port.fake.loads).toBe(2)
+    expect(await tab.store.list('account-1')).toEqual([])
+    expect((await tab.store.list(null)).map((d) => d.id)).toEqual([id])
+    expect(tab.session.working.value).toBe(false)
+  })
+
+  it('says, on opening, that a design was saved while a feature was being edited', async () => {
+    const tab = setup()
+    const id = await bracket(tab)
+    tab.port.fake.set({ featureEditing: true })
+    await tab.port.run('solid.box')
+    await tab.clock.advance(900)
+    await until(() => tab.session.saveState.value?.kind === 'midEdit')
+    const second = setup({ where: { factory: tab.where.factory, shared: browser() } })
+    void second.session.openDraft(id, 'Bracket')
+    await idle(second.session)
+    expect(second.session.notice.value?.text).toContain('while a feature was being edited')
   })
 
   it('does not load the editor on a small screen', () => {

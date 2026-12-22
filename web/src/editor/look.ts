@@ -19,10 +19,11 @@ const same = (a: unknown, b: unknown): boolean =>
  * person chose in the editor's preferences stays too, until they press the Theme switch (`chosen`).
  * Each request that imports also says which theme is to be on, so a lost answer leaves it right.
  *
- * Returns the editor's own dark or light where the page had to put that on instead; give it back as
- * `fallback` next time.
+ * Returns what the page is to record: `ours`, or the editor's own dark or light where it had to put
+ * that on instead. Give it back as `recorded` next time. Until something is recorded, the editor's
+ * dark and light are ours to replace: an earlier page saved them without anyone choosing.
  */
-export async function applyLook(ask: Ask, wanted: EditorThemeId, chosen: boolean, fallback?: string): Promise<string | undefined> {
+export async function applyLook(ask: Ask, wanted: EditorThemeId, chosen: boolean, recorded?: string): Promise<string | undefined> {
   const prefs = (await ask({})) ?? {}
   const current: string = prefs.theme
   const custom: { id?: string }[] = Array.isArray(prefs.custom_themes) ? prefs.custom_themes : []
@@ -33,7 +34,8 @@ export async function applyLook(ask: Ask, wanted: EditorThemeId, chosen: boolean
   const met = Object.keys(THEMES).some((id) => held(id) || builtIn(id))
   // A new editor's own settings, which nobody chose. "System", light, or a day or night theme somebody did.
   const untouched = current === 'dark' && (prefs.theme_day ?? 'light') === 'light' && (prefs.theme_night ?? 'dark') === 'dark'
-  const follow = chosen || current in THEMES || current === fallback || (!met && untouched)
+  const earlier = !recorded && (current === 'dark' || current === 'light')
+  const follow = chosen || current in THEMES || current === recorded || earlier || (!met && untouched)
   const target = follow ? wanted : current
   const missing = Object.entries(THEMES)
     .filter(([id, theme]) => {
@@ -45,13 +47,14 @@ export async function applyLook(ask: Ask, wanted: EditorThemeId, chosen: boolean
   try {
     for (const [, theme] of missing) await ask({ theme_import: theme, theme: target })
     if (!missing.length && current !== target) await ask({ theme: target })
+    return 'ours'
   } catch (error) {
     if ((error as { kind?: string }).kind !== 'refused') throw error
     // No room, or a build that cannot take themes. A theme of their own stays.
-    if (!follow) return
+    if (!follow) return recorded
     if (held(wanted) || builtIn(wanted)) {
       await ask({ theme: wanted })
-      return
+      return 'ours'
     }
     const own = wanted === 'muon-light' ? 'light' : 'dark'
     await ask({ theme: own })

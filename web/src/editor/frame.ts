@@ -37,6 +37,8 @@ const WATCH_MS = 150
  */
 const NO_PAGE_MS = 30_000
 const HEARTBEAT_MS = 5000
+/** That this page has set an editor theme (`look.ts`). */
+const LOOK_KEY = 'muon3d-cad:editor-theme'
 /** For the editor to paint in the new theme, and its own loading screen to fade, before it is shown. */
 export const PAINT_MS = 400
 
@@ -86,7 +88,8 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
   /** A press on the Theme switch the editor has not had yet. */
   let takeOver = false
   let unsent = false
-  let fallback: string | undefined
+  let recorded: string | undefined
+  try { recorded = localStorage.getItem(LOOK_KEY) ?? undefined } catch { /* storage may be refused */ }
   let pointer = false
   const activity = new Set<() => void>()
 
@@ -269,7 +272,8 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
       const ask = (params: object) => call((app) => app.request('ui.prefs', params))
       const chosen = takeOver
       try {
-        fallback = await applyLook(ask, wantedTheme!, chosen, fallback)
+        recorded = await applyLook(ask, wantedTheme!, chosen, recorded)
+        try { if (recorded) localStorage.setItem(LOOK_KEY, recorded) } catch { /* kept for this visit only */ }
         if (chosen) takeOver = false
       } catch (error) {
         // No answer, as from a hidden tab: tried again once the editor can be seen.

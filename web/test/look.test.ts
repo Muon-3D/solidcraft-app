@@ -61,7 +61,7 @@ describe('our editor themes', () => {
       expect(app.prefs.theme).toBe(theme)
     }
     const app = editor({ theme: 'light', custom_themes: installed() })
-    await applyLook(app.ask, 'muon-dark', false)
+    await applyLook(app.ask, 'muon-dark', false, 'ours')
     expect(app.prefs.theme).toBe('light')
   })
 
@@ -72,10 +72,22 @@ describe('our editor themes', () => {
   })
 
   it('respects system, and a day and night choice, made before we were there', async () => {
-    for (const start of [{ theme: 'system' }, { theme: 'light' }, { theme: 'dark', theme_day: 'mine' }, { theme: 'dark', theme_night: 'mine' }]) {
+    for (const start of [{ theme: 'system' }, { theme: 'system', theme_day: 'mine' }, { theme: 'system', theme_night: 'mine' }, { theme: 'mine' }]) {
       const app = editor(start)
       await applyLook(app.ask, 'muon-light', false)
       expect(app.prefs.theme).toBe(start.theme)
+    }
+  })
+
+  it('replaces the built-in dark or light an earlier page saved, until it has recorded its own', async () => {
+    for (const theme of ['dark', 'light']) {
+      const app = editor({ theme })
+      expect(await applyLook(app.ask, 'muon-dark', false)).toBe('ours')
+      expect(app.prefs.theme).toBe('muon-dark')
+      // Chosen in the editor afterwards, it is theirs.
+      app.prefs.theme = theme
+      await applyLook(app.ask, 'muon-dark', false, 'ours')
+      expect(app.prefs.theme).toBe(theme)
     }
   })
 

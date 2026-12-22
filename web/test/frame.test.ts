@@ -78,6 +78,20 @@ describe('the frame port', () => {
     expect(app.sent.map((params) => params.theme)).toContain('muon-light')
   })
 
+  it('records that it set a theme, so a later dark or light is theirs', async () => {
+    const kept = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) })
+    for (const expected of ['muon-dark', 'light']) {
+      const app = themed(() => true, 'light')
+      const { port } = harness({ request: app.request })
+      void port.theme('muon-dark')
+      port.start()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(app.sent.at(-1)).toMatchObject({ theme: expected === 'light' ? 'light' : expected })
+    }
+    vi.unstubAllGlobals()
+  })
+
   it('sends the theme once a hidden tab is seen again', async () => {
     let seen = false
     const app = themed(() => seen)

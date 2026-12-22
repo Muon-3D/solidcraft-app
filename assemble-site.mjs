@@ -39,26 +39,21 @@ function addToHead(html, tag) {
 /**
  * The first script of the editor's page. It runs from the server and from the editor's own cache.
  * - It names itself in `muonEditor`; a shell that finds no name there knows the page's scripts were
- *   refused, and fetches the editor again (web/src/editor/repair.ts).
+ *   refused (web/src/editor/repair.ts).
  * - Without `?embed=editor` the editor is the full upstream app, so the page leaves for the shell.
- * - A shell built for another editor reloads once; if that does not bring them together, the editor
- *   does not start, and tells the shell.
+ * - In a shell built for another editor it does not start: it shows that it is loading and tells the
+ *   shell, which fetches the right one. It reloads nothing itself: what the person asked for is in the
+ *   shell's page.
  */
 export const guard = (editor) => `<script>
 (function () {
-  var editor = ${JSON.stringify(editor)}, key = 'muon-cad:reload', wanted = null;
+  var editor = ${JSON.stringify(editor)}, wanted = null;
   window.muonEditor = editor;
   if (!/\\?${EDITOR_QUERY.slice(1)}/.test(location.search)) { window.stop(); location.replace('/'); return; }
   try { if (parent !== window) wanted = parent.document.querySelector('meta[name="muon-editor"]').content; } catch (e) {}
-  if (!wanted) return;
-  if (wanted === editor) { try { sessionStorage.removeItem(key); } catch (e) {} return; }
+  if (!wanted || wanted === editor) return;
   window.stop();
-  try {
-    var pair = wanted + ' ' + editor;
-    if (sessionStorage.getItem(key) !== pair) { sessionStorage.setItem(key, pair); parent.location.reload(); return; }
-  } catch (e) {}
-  document.documentElement.innerHTML = '<head><title>Muon CAD</title></head><body><div id="solidcraft_loading">'
-    + 'Muon CAD failed to start: the page and the editor are from different releases. Reload the page to try again.</div></body>';
+  document.documentElement.innerHTML = '<head><title>Muon CAD</title></head><body><div id="solidcraft_loading"><p id="solidcraft_progress_text">Loading</p></div></body>';
   parent.dispatchEvent(new parent.Event('muon-editor-stuck'));
 })();
 </script>`

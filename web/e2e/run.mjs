@@ -192,7 +192,7 @@ await check('the editor stops answering, then is reopened', async (page) => {
 await check('the editor stops: the saved work comes back on reopen', async (page) => {
   await savedDesign(page)
   await frame(page).getByRole('button', { name: 'Stop' }).click()
-  await page.getByText(/^Your work from .+ is safe\.$/).waitFor({ timeout: 30_000 })
+  await page.getByText(/^Your work from .+ is safe\.( Anything done after that is lost\.)?$/).waitFor({ timeout: 30_000 })
   await button(page, 'Reopen').click()
   await button(page, 'Design Untitled').waitFor()
   await bodies(page, 1)
@@ -294,6 +294,16 @@ await check('closing asks only when the draft is behind', async (page) => {
   await addBody(page)
   await page.locator('.save-state.editing').waitFor()
   assert.equal(await asks(), true)
+})
+
+await check('screen readers hear the state that is shown, and private windows are warned of', async (page) => {
+  await page.getByText('A private window keeps nothing after it is closed.').waitFor()
+  const told = () => page.locator('.topbar .visually-hidden[role="status"]').textContent()
+  await newDesign(page)
+  assert.equal((await told()).trim(), 'No changes yet')
+  await addBody(page)
+  await chip(page, 'Saved on this device')
+  assert.equal((await told()).trim(), 'Saved on this device')
 })
 
 await check('no page parameter reaches the frame', async (page) => {

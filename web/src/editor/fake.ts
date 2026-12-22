@@ -18,7 +18,8 @@ export interface FakeEditorPort extends ShellEditorPort {
     /** Null: an editor that cannot say. */
     computing: boolean | null
     inProgress: boolean
-    set(busy: { computing?: boolean | null; inProgress?: boolean }): void
+    featureEditing: boolean
+    set(busy: { computing?: boolean | null; inProgress?: boolean; featureEditing?: boolean }): void
     /** Something was typed or clicked in the editor. */
     act(): void
   }
@@ -30,7 +31,7 @@ export function createFakeEditor({ hosted = true }: FakeEditorOptions = {}): Fak
   const listeners = new Set<(state: DesignState) => void>()
   const activity = new Set<() => void>()
   const fake: FakeEditorPort['fake'] = {
-    theme: null, preferences: null, loads: 0, computing: false, inProgress: false,
+    theme: null, preferences: null, loads: 0, computing: false, inProgress: false, featureEditing: false,
     set(busy) {
       Object.assign(fake, busy)
       if (ready) emit()
@@ -50,7 +51,7 @@ export function createFakeEditor({ hosted = true }: FakeEditorOptions = {}): Fak
   }
   const stateNow = (): DesignState => {
     const { document_id, revision } = model.revision()
-    return { documentId: document_id, revision, inProgress: fake.inProgress, computing: fake.computing }
+    return { documentId: document_id, revision, inProgress: fake.inProgress, computing: fake.computing, featureEditing: fake.featureEditing }
   }
   function emit() {
     const state = stateNow()

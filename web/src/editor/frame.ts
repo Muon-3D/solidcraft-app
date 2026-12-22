@@ -151,12 +151,27 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     watchTimer = timers.setTimeout(() => watch(mine, read ? 0 : emptyFor + WATCH_MS), WATCH_MS)
   }
 
-  /** `ui.operations` lists work under way. Feature checks only read the design. */
+  /** Rows of `ui.operations` (operations.rs in the CAD source) that cannot change the design. */
+  const READS = /^(meshing$|thickness:|motion_study$|verify:|import-check:|import-heal:|feature-check:|save:)/
+  const CHANGES = /^(history:|apply$|feature_edit$|sketch_refresh$|delete_check$|file:|insert_read:|agent)/
+
+  /** Whether listed work may change the design. Null for a kind of work not known here. */
   async function computing(app: SolidcraftApi): Promise<boolean | null> {
     try {
       const reply = await app.request('ui.operations')
       if (!Array.isArray(reply?.operations)) return null
-      return reply.operations.some((row: { key?: string }) => !String(row?.key).startsWith('feature-check:'))
+      const keys: string[] = reply.operations.map((row: { key?: string }) => String(row?.key))
+      if (keys.some((key) => CHANGES.test(key))) return true
+      return keys.every((key) => READS.test(key)) ? false : null
+    } catch {
+      return null
+    }
+  }
+
+  /** Whether a saved feature is open for editing, which rolls the design back meanwhile. */
+  async function editing(app: SolidcraftApi): Promise<boolean | null> {
+    try {
+      return (await app.request('ui.inspect'))?.dialog?.editing != null
     } catch {
       return null
     }
@@ -286,14 +301,17 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
         // Asked in this order: work that has ended by then is in the revision read after it.
         const working = computing(app)
         const drag = dragging(app)
+        const edit = editing(app)
         const reply = await app.request('document.revision')
         const inProgress = reply.in_progress ?? (await drag)
         const known = reply.computing ?? (await working)
+        const featureEditing = await edit
         return {
           documentId: reply.document_id,
           revision: reply.revision,
           inProgress: busy || inProgress === true,
-          computing: inProgress === null ? null : known,
+          computing: inProgress === null || featureEditing === null ? (known === true ? true : null) : known,
+          featureEditing: featureEditing === true,
         }
       })
     },

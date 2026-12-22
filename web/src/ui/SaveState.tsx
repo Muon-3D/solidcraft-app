@@ -16,6 +16,7 @@ export function saveText(state: SaveState): string {
   if (state.kind === 'empty') return 'No changes yet'
   if (state.kind === 'editing') return 'Editing'
   if (state.kind === 'saved') return 'Saved on this device'
+  if (state.kind === 'midEdit') return `Saved while a feature is being edited · ${clock(state.at)}`
   if (state.kind === 'unfinished') return `Recent work not saved · last saved ${clock(state.at)}`
   if (state.kind === 'unsure') return `May not be saved · last written ${clock(state.at)}`
   return 'Not saved'

@@ -353,6 +353,69 @@ describe('autosave', () => {
     expect(await h.bodies()).toBe(1)
   })
 
+  it('asks again after a frame before it trusts that the editor is idle', async () => {
+    const h = await start()
+    await h.box()
+    await h.autosave.flush()
+    // The editor answers, and only then handles a click that was made before the question.
+    const real = h.port.state
+    let click = true
+    h.port.state = async () => {
+      const answer = await real()
+      if (click) {
+        click = false
+        setTimeout(() => void h.box(), 5)
+      }
+      return answer
+    }
+    await h.autosave.settle()
+    expect(await h.bodies()).toBe(2)
+  })
+
+  it('keeps what is beside the design when the storage is cleared', async () => {
+    const h = await start()
+    await h.box()
+    await h.autosave.flush()
+    await h.store.patch('d1', { item: 'item-1', base: 7 })
+    // Learnt from the check, with no write in between.
+    await h.clock.advance(5001)
+    await new Promise((resolve) => { h.factory.deleteDatabase(DATABASE).onsuccess = resolve })
+    await h.clock.advance(5001)
+    await until(() => kind(h) === 'saved')
+    expect(await h.store.read('d1')).toMatchObject({ item: 'item-1', base: 7 })
+    // Learnt from a write.
+    await h.store.patch('d1', { base: 8 })
+    await h.box()
+    await h.autosave.flush()
+    await new Promise((resolve) => { h.factory.deleteDatabase(DATABASE).onsuccess = resolve })
+    await h.autosave.flush()
+    expect(await h.store.read('d1')).toMatchObject({ item: 'item-1', base: 8 })
+  })
+
+  it('keeps the copy from before a feature was edited, and never says plain saved meanwhile', async () => {
+    const h = await start()
+    await h.box()
+    await h.autosave.flush()
+    h.port.fake.set({ featureEditing: true })
+    for (let i = 0; i < 3; i += 1) {
+      await h.box()
+      await h.clock.advance(900)
+    }
+    expect(h.autosave.state.value).toEqual({ kind: 'midEdit', at: h.autosave.savedAt.value })
+    expect((await h.store.read('d1'))!.midEdit).toBe(true)
+    const before = async () => (await h.store.checkpoints('d1')).filter((c) => c.beforeEdit)
+    expect(await before()).toHaveLength(1)
+    const copy = await h.store.readCopy('d1', (await before())[0]!.seq)
+    expect(JSON.parse(text(copy)!.replace(/^SCFAKE\n/, '')).bodies).toHaveLength(1)
+    await expect(h.autosave.settle()).rejects.toThrow('feature')
+    // Closed without a change: written again as a whole design, and the hold is let go.
+    h.port.fake.set({ featureEditing: false })
+    await h.clock.advance(900)
+    expect(kind(h)).toBe('saved')
+    expect((await h.store.read('d1'))!.midEdit).toBeFalsy()
+    expect(await before()).toHaveLength(0)
+  })
+
   it('keeps what the draft holds beside the design', async () => {
     const h = await start()
     await h.box()

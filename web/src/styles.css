@@ -141,7 +141,7 @@ a { color: var(--m3d-accent-text); }
 }
 .save-state span { overflow: hidden; text-overflow: ellipsis; }
 .save-state.editing .icon { color: var(--m3d-warning); fill: currentColor; }
-.save-state.unfinished .icon, .save-state.unsure .icon { color: var(--m3d-warning); }
+.save-state.unfinished .icon, .save-state.unsure .icon, .save-state.midEdit .icon { color: var(--m3d-warning); }
 .save-state.failed { color: var(--m3d-text); font-weight: 600; }
 .save-state.failed .icon { color: var(--m3d-danger); }
 .save-trouble {

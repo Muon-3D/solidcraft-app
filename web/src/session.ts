@@ -166,6 +166,10 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
     return true
   }
 
+  /** Raised when who is signed in changes: nothing chosen before then may still arrive. */
+  let owners = 0
+  /** The load now under way in the editor, and how to give back what it holds. */
+  let inFlight: { drop?: () => void } | null = null
   /** The label of the last design given to the editor. */
   let opening = ''
 
@@ -201,6 +205,7 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
    * decides. If the new one does not load, the old one stays.
    */
   async function replace(load: () => Promise<Loaded>, discard: boolean, retry: () => void, drop?: () => void) {
+    const chosen = owners
     const old = current.peek()
     if (old && !discard) {
       try {
@@ -217,18 +222,23 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
         return
       }
     }
+    if (chosen !== owners) return drop?.()
     old?.autosave.pause()
     frozen.value = true
     const mine = era
+    inFlight = { drop }
     let next: Loaded
     try {
       next = await load()
     } catch (error) {
-      await old?.autosave.resume()
+      if (mine === era) await old?.autosave.resume()
       drop?.()
       throw error
     } finally {
-      if (mine === era) frozen.value = false
+      if (mine === era) {
+        frozen.value = false
+        inFlight = null
+      }
     }
     // The editor was restarted while this loaded: what it loaded is gone.
     if (mine !== era) return drop?.()
@@ -295,6 +305,9 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
         loading = id
         const opened = await port.open({ bytes: draft.bytes, format: draft.format, name: draft.name }).finally(() => { loading = null })
         if (draft.damaged) say(damagedText(draft.name, draft.savedAt), 'danger')
+        else if (draft.midEdit) {
+          say(`${draft.name} was last saved while a feature was being edited. The copy from before is under Earlier copies.`, 'danger')
+        }
         return { meta: metaOf(draft), name: draft.name, opened, savedAt: draft.savedAt, writeNow: !!draft.damaged }
       }, discard, () => { void openDraft(id, name, true) }, drop),
     }
@@ -478,13 +491,30 @@ export function createSession(port: ShellEditorPort, deps: SessionDeps) {
      */
     async setOwner(next: string | null, openDesign: 'keep' | 'close'): Promise<boolean> {
       if (next === owner.peek()) return true
+      owners += 1
       const open = current.peek()
       const reown = openDesign === 'keep' && next !== null && open?.meta.owner === null
-      if (open) {
+      // Half way through a load the old design is already written (or given up), and the
+      // editor is about to show another: restarting it is the only way to cancel that.
+      const cancelled = inFlight
+      if (cancelled) {
+        era += 1
+        inFlight = null
+        working.value = false
+        frozen.value = false
+        wasReady.value = false
+        cancelled.drop?.()
+        if (reown) await open!.autosave.keep({ owner: next }).catch(() => {})
+        end()
+        view.value = 'home'
+        port.restart()
+        say(`${opening} was cancelled, because the account changed.`)
+      } else if (open) {
         frozen.value = true
         try {
-          if (reown) await open.autosave.update({ owner: next })
-          else await open.autosave.settle()
+          // Written first: a failure must leave the owner as it was.
+          await open.autosave.settle()
+          if (reown) await open.autosave.keep({ owner: next })
         } catch (error) {
           say(`${open.name} could not be saved: ${reason(error)}. Nothing was changed.`, 'danger')
           return false

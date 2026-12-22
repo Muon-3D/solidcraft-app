@@ -14,10 +14,12 @@ export interface Draft {
   cloud: { version: number; sha256: string } | null
   pending: { version: number; sha256: string; startedAt: number } | null
   conflict: { current: number } | null
+  /** Written while a feature was open for editing, so rolled back to that feature. */
+  midEdit?: boolean
 }
 
 /** A draft without its bytes. `seq` orders the writes, whatever the clock says. */
-export type DraftHead = Omit<Draft, 'bytes'> & { seq: number; size: number }
+export type DraftHead = Omit<Draft, 'bytes'> & { seq: number; size: number; beforeEdit?: boolean }
 
 /** `damaged` counts newer copies that could not be read: this one is older than the last write. */
 export type StoredDraft = Draft & { damaged?: number }

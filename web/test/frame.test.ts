@@ -147,6 +147,7 @@ describe('the frame port', () => {
         if (method === 'document.revision') return { document_id: 'd', revision: 1 }
         if (method === 'control.subscribe') return { document_id: 'd', revision: 1, ...(drag ? { in_progress: true } : {}) }
         if (method === 'ui.operations' && knows) return { operations: rows }
+        if (method === 'ui.inspect') return { dialog: null }
         throw new Error('unknown method ' + method)
       },
     })
@@ -164,6 +165,31 @@ describe('the frame port', () => {
     knows = false
     await vi.advanceTimersByTimeAsync(1000)
     expect(seen).toEqual([[true, true], [false, false], [false, null]])
+  })
+
+  it('tells read-only work from work that changes the design, and sees a feature being edited', async () => {
+    let rows: { key: string }[] = []
+    let dialog: object | null = null
+    const { port } = harness({
+      request: async (method: string) => (method === 'ui.operations' ? { operations: rows }
+        : method === 'ui.inspect' ? { dialog }
+          : { document_id: 'd', revision: 1 }),
+    })
+    port.start()
+    await vi.advanceTimersByTimeAsync(200)
+    const computing = async (...keys: string[]) => {
+      rows = keys.map((key) => ({ key }))
+      return (await port.state()).computing
+    }
+    expect(await computing('meshing', 'thickness:2', 'motion_study', 'verify:1', 'import-check:1:1', 'feature-check:3', 'save:file.export')).toBe(false)
+    for (const key of ['history:4', 'apply', 'feature_edit', 'sketch_refresh', 'delete_check', 'file:2', 'insert_read:1', 'agent', 'agent:held:1']) {
+      expect(await computing('meshing', key)).toBe(true)
+    }
+    expect(await computing('something_new')).toBeNull()
+    dialog = { editing: null }
+    expect((await port.state()).featureEditing).toBe(false)
+    dialog = { editing: 12 }
+    expect((await port.state()).featureEditing).toBe(true)
   })
 
   it('tells of anything typed or clicked in the editor', async () => {

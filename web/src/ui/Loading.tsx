@@ -69,7 +69,7 @@ export function Loading({ progress, onRetry, screen }: { progress: EditorProgres
       <p>{screen ? loadingText(progress) : `Getting ${PRODUCT_NAME} ready · ${loadingText(progress)}`}</p>
       {known ? <progress max={total!} value={received} aria-label="Editor download" /> : null}
       {/* The editor's worker keeps the download; a browser without workers cannot. */}
-      {large && downloading && 'serviceWorker' in navigator && (
+      {large && !slow && downloading && 'serviceWorker' in navigator && (
         <p>This download is large. It is kept in this browser, so next time is quicker.</p>
       )}
       {slow && (

@@ -240,6 +240,7 @@ a { color: var(--m3d-accent-text); }
 }
 .cover { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: var(--pad); padding: 24px; text-align: center; }
 .cover > .loading { width: min(100%, 360px); align-items: center; }
+.cover > .loading + h2 { color: var(--m3d-text-muted); font-size: var(--fs-body); font-weight: 400; }
 .boot { margin: auto; color: var(--m3d-text-muted); font-size: var(--fs-title); }
 .loading-title { color: var(--m3d-text); font-size: var(--fs-title); font-weight: 600; }
 .cover .loading progress { height: 6px; border-radius: 3px; }

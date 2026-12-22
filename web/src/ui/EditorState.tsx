@@ -3,6 +3,12 @@ import { Button } from './Button.tsx'
 import { Icon } from './Icon.tsx'
 import { Loading } from './Loading.tsx'
 
+/** The engine's reason as a sentence, without the address of the file that failed. */
+export function readable(error: string): string {
+  const plain = error.replace(/\s*fetching '[^']*'/, '').trim()
+  return plain.charAt(0).toUpperCase() + plain.slice(1)
+}
+
 /** What is safe, said no more strongly than is known. */
 function stoppedText(session: Session): string {
   const design = session.design.value
@@ -18,7 +24,7 @@ export function EditorTrouble({ session }: { session: Session }) {
   const stopped = session.wasReady.value
   const title = stopped ? 'The editor stopped' : "The editor couldn't start"
   const { error = '' } = session.port.progress.value
-  const detail = error.charAt(0).toUpperCase() + error.slice(1)
+  const detail = readable(error)
   const open = session.design.value ?? session.recovering.value
   const saved = open && (session.savedAt() !== null || session.recovering.value) ? open.id : null
   return (

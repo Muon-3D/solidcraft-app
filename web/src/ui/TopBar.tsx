@@ -6,7 +6,7 @@ import { Button } from './Button.tsx'
 import { Dialog } from './Dialog.tsx'
 import { Icon } from './Icon.tsx'
 import { Menu } from './Menu.tsx'
-import { SaveChip } from './SaveState.tsx'
+import { SaveChip, saveText } from './SaveState.tsx'
 import { THEMES } from './Settings.tsx'
 
 export function TopBar({ session, theme, small, onOpen, settingsOpen, onSettings }: {
@@ -49,7 +49,7 @@ export function TopBar({ session, theme, small, onOpen, settingsOpen, onSettings
       </Menu>
       <Button variant="ghost" icon="settings" label="Settings" aria-expanded={settingsOpen} onClick={onSettings} />
       <span class="visually-hidden" role="status">
-        {editing && session.saveState.value?.kind === 'failed' ? 'Not saved' : editing ? 'Changes are saved on this device' : ''}
+        {editing && session.saveState.value ? saveText(session.saveState.value) : ''}
       </span>
       {renaming !== null && (
         <Dialog title="Rename design" yes="Rename" onClose={() => setRenaming(null)}

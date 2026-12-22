@@ -274,6 +274,99 @@ describe('session', () => {
     expect(await bodies(tab, id)).toBe(1)
   })
 
+  it('keeps a design whose editor has gone quiet, though it may come back with more', async () => {
+    const first = setup()
+    const id = await bracket(first)
+    const second = setup({ where: first.where })
+    await first.port.run('solid.box')
+    const { state, snapshot, progress } = first.port
+    first.port.state = first.port.snapshot = async () => { throw new Error('The editor did not answer in time.') }
+    ;(progress as { value: unknown }).value = { phase: 'failed', received: 0, total: null, error: 'stopped responding' }
+    await second.session.openDraft(id, 'Bracket')
+    second.session.question.value!.run()
+    second.session.question.value = null
+    await until(() => second.session.question.value !== null)
+    expect(second.session.question.value!.title).toBe('Bracket stayed in the other tab')
+    expect(first.session.design.value?.id).toBe(id)
+    // It comes back, and the edit is still there to be written.
+    Object.assign(first.port, { state, snapshot })
+    await first.session.flush()
+    expect(await bodies(first, id)).toBe(2)
+  })
+
+  it('writes the result of a long command before it starts another design', async () => {
+    const tab = setup()
+    const id = await bracket(tab)
+    tab.port.fake.set({ computing: true })
+    tab.session.newDesign()
+    await settle()
+    await tab.clock.advance(2000)
+    expect(tab.session.design.value?.id).toBe(id)
+    await tab.port.run('solid.box')
+    tab.port.fake.set({ computing: false })
+    await tab.clock.advance(1000)
+    await idle(tab.session)
+    expect(tab.session.design.value?.name).toBe('Untitled')
+    expect(await bodies(tab, id)).toBe(2)
+  })
+
+  it('a first file that hangs the editor goes home with a message on reopen', async () => {
+    const tab = setup()
+    const open = tab.port.open
+    tab.port.open = () => new Promise(() => {})
+    tab.session.openFile(file('Plate.sc', saved))
+    await settle()
+    await settle()
+    tab.session.reopen()
+    await settle()
+    expect(tab.session.view.value).toBe('home')
+    expect(tab.session.frozen.value).toBe(false)
+    expect(tab.session.notice.value?.text).toContain('Opening Plate did not finish')
+    tab.port.open = open
+    tab.session.openFile(file('Plate.sc', saved))
+    await idle(tab.session)
+    expect(tab.session.design.value?.name).toBe('Plate')
+  })
+
+  it('downloading from home does not let this tab write over another’s work', async () => {
+    const first = setup()
+    const id = await bracket(first)
+    const second = setup({ where: first.where })
+    second.session.openCopy(id, 'Bracket')
+    await idle(second.session)
+    await first.port.run('solid.box')
+    await first.clock.advance(801)
+    await until(() => first.session.saveState.value?.kind === 'saved')
+    await second.session.downloadDraft(id)
+    await expect(second.store.put((await second.store.read(id))!)).rejects.toMatchObject({ kind: 'elsewhere' })
+  })
+
+  it('changing who is signed in re-owns a signed-out design, or closes it', async () => {
+    const tab = setup()
+    const id = await bracket(tab)
+    expect(await tab.session.setOwner('account-1', 'keep')).toBe(true)
+    expect(tab.session.design.value?.id).toBe(id)
+    expect((await tab.store.read(id))!.owner).toBe('account-1')
+    await tab.port.run('solid.box')
+    expect(await tab.session.setOwner(null, 'keep')).toBe(true)
+    // Another account's design is written and closed, never handed on.
+    expect(tab.session.design.value).toBeNull()
+    expect(tab.session.view.value).toBe('home')
+    expect((await tab.store.read(id))!.owner).toBe('account-1')
+    expect(await bodies(tab, id)).toBe(2)
+    expect(tab.session.drafts.value).toEqual([])
+    expect(tab.locks.held(id)).toBe(false)
+  })
+
+  it('does not change owner over a design it cannot write', async () => {
+    const tab = setup()
+    const id = await bracket(tab)
+    quotaFull()
+    await tab.port.run('solid.box')
+    expect(await tab.session.setOwner('account-1', 'close')).toBe(false)
+    expect(tab.session.design.value?.id).toBe(id)
+  })
+
   it('does not load the editor on a small screen', () => {
     const { port, session, locks } = setup({ small: true })
     session.newDesign()

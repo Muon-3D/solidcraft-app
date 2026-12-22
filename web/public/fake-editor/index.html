@@ -23,6 +23,7 @@
     <button data-do="fail">Fail</button>
     <button data-do="stop">Stop</button>
     <button data-do="refuse">Refuse save</button>
+    <button data-do="compute">Compute</button>
   </div>
   <div id="stage">
     <p><b>Stand-in editor.</b> It is not the modelling app.</p>
@@ -43,6 +44,8 @@
 
     const model = createModel()
     let mode = 'ok'
+    const busy = { computing: false, inProgress: false }
+    const knows = setting('computing') !== 'unknown'
     const files = new Map()
     const prefs = { theme: 'dark', open: null }
     const never = () => new Promise(() => {})
@@ -77,6 +80,12 @@
 
     const methods = {
       'document.revision': () => model.revision(),
+      // As the real editor: work under way is listed here, an open drag only on subscribing.
+      'ui.operations': () => {
+        if (!knows) throw new Error('unknown method `ui.operations`')
+        return { operations: busy.computing ? [{ key: 'history:1' }] : [] }
+      },
+      'control.subscribe': () => ({ ...model.revision(), ...(busy.inProgress ? { in_progress: true } : {}) }),
       'document.export': (p) => {
         if (p.format !== 'container') return model.exportJson()
         if (!hosted) throw new Error('unknown parameter `format`')
@@ -122,6 +131,8 @@
 
     const controls = {
       box: () => model.execute('solid.box'),
+      compute: () => { busy.computing = !busy.computing },
+      drag: () => { busy.inProgress = !busy.inProgress },
       hang: () => { mode = 'hang' },
       fail: () => { mode = 'fail' },
       stop: () => { delete window.solidcraft },

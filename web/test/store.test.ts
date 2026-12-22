@@ -46,8 +46,8 @@ afterEach(() => vi.restoreAllMocks())
 describe('draft store', () => {
   it('keeps what was put, and lists it without the bytes', async () => {
     const { store, put } = setup()
-    expect(await put('one')).toEqual({ found: false })
-    expect(await put('two')).toEqual({ found: true })
+    expect(await put('one')).toMatchObject({ found: false })
+    expect(await put('two')).toMatchObject({ found: true })
     expect(text(await store.read('d1'))).toBe('two')
     const [head] = await store.list(null)
     expect(head).toMatchObject({ id: 'd1', name: 'Bracket', size: 3 })
@@ -68,7 +68,7 @@ describe('draft store', () => {
       return tx
     })
     const store = createDraftStore({ factory })
-    await store.read('d1')
+    await store.read('d1', { claim: true })
     order.length = 0
     await store.put(await draft()).then(() => order.push('resolved'))
     expect(order).toEqual(['complete', 'resolved'])
@@ -129,10 +129,71 @@ describe('draft store', () => {
     const other = createDraftStore({ factory })
     // Not read there first: refused.
     await expect(other.put(await draft({}, 'blind'))).rejects.toMatchObject({ kind: 'elsewhere' })
-    await other.read('d1')
+    await other.read('d1', { claim: true })
     await other.put(await draft({}, 'theirs'))
     await expect(put('mine')).rejects.toMatchObject({ kind: 'elsewhere' })
     expect(text(await store.read('d1'))).toBe('theirs')
+  })
+
+  it('reading to download does not take over another writer’s draft', async () => {
+    const { factory, store, put } = setup()
+    await put('one')
+    const other = createDraftStore({ factory })
+    await other.read('d1', { claim: true })
+    await other.put(await draft({}, 'theirs'))
+    expect(text(await store.read('d1'))).toBe('theirs')
+    await expect(put('mine')).rejects.toMatchObject({ kind: 'elsewhere' })
+  })
+
+  it('writes what is known beside a design without its bytes, and no write of bytes undoes it', async () => {
+    const { store, put } = setup()
+    await put('one')
+    expect(await store.patch('d1', { item: 'i1', cloud: { version: 2, sha256: 'x' }, pending: { version: 3, sha256: 'y', startedAt: 1 } })).toBe(true)
+    expect(await store.read('d1')).toMatchObject({ item: 'i1', cloud: { version: 2 }, pending: { version: 3 } })
+    expect(text(await store.read('d1'))).toBe('one')
+    // A write from a page that did not know keeps them.
+    await put('two')
+    expect(await store.read('d1')).toMatchObject({ item: 'i1', pending: { version: 3 } })
+    expect((await store.list(null))[0]).toMatchObject({ item: 'i1' })
+    await store.patch('d1', { pending: null, owner: 'account-1' })
+    expect((await store.list('account-1'))[0]).toMatchObject({ pending: null, item: 'i1' })
+    expect(await store.patch('none', { base: 1 })).toBe(false)
+  })
+
+  it('keeps a pinned copy until its time, even when old checkpoints are deleted', async () => {
+    const { clock, store, put } = setup()
+    await put('one')
+    await put('two')
+    const [first] = await store.checkpoints('d1')
+    await put('mine')
+    // Pinned while it is still there, as W6 does before another version replaces it.
+    const head = (await store.list(null))[0]!
+    expect(await store.pin('d1', head.seq, clock.at + 40 * DAY)).toBe(true)
+    await put('newer')
+    await put('newest')
+    expect(await store.pin('d1', 999, null)).toBe(false)
+    await put('after')
+    await store.prune(true)
+    const read = async () => Promise.all((await store.checkpoints('d1')).map(async (c) => text(await store.readCopy('d1', c.seq))))
+    expect(await read()).toEqual(['mine'])
+    expect(first).toBeDefined()
+    clock.at += 41 * DAY
+    await store.prune()
+    expect(await read()).toEqual([])
+  })
+
+  it('a database upgrade is not reported as cleared storage', async () => {
+    const { factory, store, put } = setup()
+    await put('one')
+    const reasons: string[] = []
+    store.onGone((reason) => reasons.push(reason))
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = factory.open(DATABASE, 2)
+      request.onsuccess = () => resolve(request.result)
+    })
+    db.close()
+    expect(reasons).toEqual(['upgraded'])
+    await expect(put('two')).rejects.toMatchObject({ kind: 'outdated' })
   })
 
   it('keeps accounts apart', async () => {
@@ -168,6 +229,30 @@ describe('draft store', () => {
     expect(text(await store.read('old'))).toBe('only')
   })
 
+  it('keeps a copy from every day of the last 30, however long the last session was', async () => {
+    const { clock, store, put } = setup(1000 * DAY)
+    const start = clock.at
+    for (let day = 0; day < 29; day += 1) {
+      clock.at = start + day * DAY
+      await put('day ' + day)
+    }
+    // Then ten hours of continuous work.
+    for (let minute = 0; minute <= 600; minute += 5) {
+      clock.at = start + 29 * DAY + minute * 60_000
+      await put('minute ' + minute)
+    }
+    const copies = await store.checkpoints('d1')
+    const ages = copies.map((c) => (clock.at - c.savedAt) / 60_000)
+    const texts = await Promise.all(copies.map(async (c) => text(await store.readCopy('d1', c.seq))))
+    expect(texts).toContain('day 0')
+    expect(texts).toContain('day 15')
+    expect(texts).toContain('minute 0')
+    // Dense for the last three hours, at least hourly before that today.
+    for (let at = 10; at < 170; at += 20) expect(ages.some((age) => Math.abs(age - at) <= 15)).toBe(true)
+    for (let at = 240; at <= 600; at += 60) expect(ages.some((age) => Math.abs(age - at) <= 60)).toBe(true)
+    expect(copies.length).toBeLessThan(80)
+  })
+
   it('a clock going backwards neither reorders copies nor drops them', async () => {
     const { clock, store, put } = setup(100 * DAY)
     await put('one')
@@ -186,7 +271,7 @@ describe('draft store', () => {
     await store.remove('d1')
     expect(await store.read('d1')).toBeNull()
     expect(await store.usage()).toEqual({ drafts: 0, bytes: 0 })
-    expect(await put('again')).toEqual({ found: false })
+    expect(await put('again')).toMatchObject({ found: false })
   })
 
   it('says when the storage is cleared while open, and can write again', async () => {
@@ -197,7 +282,7 @@ describe('draft store', () => {
     factory.deleteDatabase(DATABASE)
     await until(() => gone === 1, 'the deletion')
     expect(await store.has('d1')).toBe(false)
-    expect(await put('two')).toEqual({ found: false })
+    expect(await put('two')).toMatchObject({ found: false })
     expect(text(await store.read('d1'))).toBe('two')
   })
 })

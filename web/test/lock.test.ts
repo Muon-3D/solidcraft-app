@@ -47,6 +47,35 @@ describe('tab lock', () => {
     expect(second.held('d1')).toBe(false)
   })
 
+  it('keeps its design when it hears of a takeover that has been given up', async () => {
+    const [first, second] = twoTabs(50)
+    await first.acquire('d1')
+    let asked = 0
+    // A sleeping tab: it answers long after the other one stopped waiting.
+    first.onTakeover(async (_, stillWanted) => {
+      asked += 1
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      return stillWanted ? stillWanted() : true
+    })
+    expect(await second.takeOver('d1')).toBe('no-answer')
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(asked).toBe(1)
+    expect(first.held('d1')).toBe(true)
+  })
+
+  it('does not even ask its holder once nobody is waiting', async () => {
+    const shared = browser()
+    const holder = shared.tab()
+    tabs = [createTabLocks(holder)]
+    await tabs[0]!.acquire('d1')
+    let asked = 0
+    tabs[0]!.onTakeover(async () => { asked += 1; return true })
+    shared.tab().channel.postMessage({ type: 'takeover', id: 'd1' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(asked).toBe(0)
+    expect(tabs[0]!.held('d1')).toBe(true)
+  })
+
   it('takes a design whose tab has gone', async () => {
     const [first, second] = twoTabs()
     await first.acquire('d1')

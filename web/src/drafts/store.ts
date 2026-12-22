@@ -1,4 +1,4 @@
-import { StoreError, sha256, type Draft, type DraftHead, type StoredDraft } from './model.ts'
+import { StoreError, sha256, type Draft, type DraftHead, type DraftPatch, type StoredDraft } from './model.ts'
 
 // Drafts in IndexedDB. Each write adds a copy and, in the same transaction, drops the copies no
 // longer needed, so the one before it is always there. Nothing is "written" until `oncomplete`.
@@ -6,19 +6,27 @@ import { StoreError, sha256, type Draft, type DraftHead, type StoredDraft } from
 export const DATABASE = 'muon3d-cad:drafts'
 export const CHECKPOINT_EVERY_MS = 10 * 60_000
 export const CHECKPOINT_KEEP_MS = 30 * 24 * 3600_000
-export const CHECKPOINT_LIMIT = 20
 const COPIES_KEPT = 2
 const TIMEOUT_MS = 30_000
 
 export interface PutResult {
   /** False when there was no stored draft of this id before the write. */
   found: boolean
+  /** What the store now has beside the design: for a draft already stored, what it had. */
+  kept: Required<DraftPatch>
 }
 
 export interface DraftStore {
   list(owner: string | null): Promise<DraftHead[]>
-  /** The newest copy that can be read. Null when there is no such draft. */
-  read(id: string): Promise<StoredDraft | null>
+  /**
+   * The newest copy that can be read. Null when there is no such draft. Only `claim` lets this
+   * page write over what it read: say it when opening the design to edit, never to look.
+   */
+  read(id: string, options?: { claim?: boolean }): Promise<StoredDraft | null>
+  /** Changes what is known beside the design, with no editor. False when there is no such draft. */
+  patch(id: string, meta: DraftPatch): Promise<boolean>
+  /** Keeps a copy until `until` (null lets it go again). False when there is no such copy. */
+  pin(id: string, seq: number, until: number | null): Promise<boolean>
   put(d: Draft): Promise<PutResult> // resolves only after the transaction completes
   checkpoints(id: string): Promise<DraftHead[]>
   remove(id: string): Promise<void>
@@ -27,11 +35,20 @@ export interface DraftStore {
   usage(): Promise<{ drafts: number; bytes: number }>
   /** Drops checkpoints older than 30 days, or all of them. The two newest copies always stay. */
   prune(all?: boolean): Promise<void>
-  /** Called when the database is deleted or closed under us. */
-  onGone(listener: () => void): () => void
+  /** Called when the database is deleted or closed under us, or upgraded by a newer page. */
+  onGone(listener: (reason: 'cleared' | 'upgraded') => void): () => void
 }
 
-interface CopyInfo { seq: number; savedAt: number; name: string; size: number; sha256: string; revision: number; checkpoint: boolean }
+interface CopyInfo {
+  seq: number
+  savedAt: number
+  name: string
+  size: number
+  sha256: string
+  revision: number
+  checkpoint: boolean
+  pinnedUntil?: number
+}
 type Head = DraftHead & { copies: CopyInfo[] }
 type Copy = Draft & { seq: number }
 
@@ -41,23 +58,45 @@ function storeError(error: unknown): StoreError {
   if (error instanceof StoreError) return error
   const { name = '', message = String(error) } = (error ?? {}) as { name?: string; message?: string }
   if (name === 'QuotaExceededError') return new StoreError('quota', 'This browser is out of space.')
-  if (name === 'SecurityError' || name === 'InvalidStateError' || name === 'VersionError') {
+  if (name === 'VersionError') return new StoreError('outdated', 'A newer version of this page changed the storage.')
+  if (name === 'SecurityError' || name === 'InvalidStateError') {
     return new StoreError('unavailable', 'This browser will not keep designs.')
   }
   return new StoreError('failed', message || name || 'The browser could not use its storage.')
 }
 
-/** Which copies to keep: the newest two readable ones, and checkpoints that are young enough. */
+const HOUR = 3600_000
+const DAY = 24 * HOUR
+
+/**
+ * Checkpoints are kept about every ten minutes for three hours, then the first of each hour for a
+ * day, then the first of each day for 30 days. A count limit would break that promise.
+ */
+function spread(checkpoints: CopyInfo[], now: number): CopyInfo[] {
+  const taken = new Set<string>()
+  return [...checkpoints].sort((a, b) => a.seq - b.seq).filter((copy) => {
+    const age = now - copy.savedAt
+    if (age >= CHECKPOINT_KEEP_MS) return false
+    if (age < 3 * HOUR) return true
+    const bucket = age < DAY ? 'h' + Math.floor(copy.savedAt / HOUR) : 'd' + Math.floor(copy.savedAt / DAY)
+    if (taken.has(bucket)) return false
+    taken.add(bucket)
+    return true
+  })
+}
+
+/** Which copies to keep: the newest two readable ones, pinned ones, and checkpoints. */
 function keep(copies: CopyInfo[], bad: Set<number>, now: number, all: boolean): Set<number> {
   const newest = copies.filter((copy) => !bad.has(copy.seq)).sort((a, b) => b.seq - a.seq)
   const kept = new Set(newest.slice(0, COPIES_KEPT).map((copy) => copy.seq))
-  if (!all) {
-    for (const copy of newest.filter((c) => c.checkpoint && now - c.savedAt < CHECKPOINT_KEEP_MS).slice(0, CHECKPOINT_LIMIT)) {
-      kept.add(copy.seq)
-    }
-  }
+  for (const copy of newest) if ((copy.pinnedUntil ?? 0) > now) kept.add(copy.seq)
+  if (!all) for (const copy of spread(newest.filter((c) => c.checkpoint), now)) kept.add(copy.seq)
   return kept
 }
+
+/** The head's word on what is beside the design: a copy made earlier does not know it. */
+const beside = ({ owner, item, base, cloud, pending, conflict }: DraftPatch & Pick<Draft, 'owner' | 'item' | 'base' | 'cloud' | 'pending' | 'conflict'>) =>
+  ({ owner, item, base, cloud, pending, conflict })
 
 const headOf = ({ copies: _, ...head }: Head): DraftHead => head
 
@@ -73,12 +112,12 @@ export function createDraftStore({ factory = globalThis.indexedDB, name = DATABA
   const seen = new Map<string, number>()
   /** Copies found unreadable, so a later write never counts them as the good one to keep. */
   const unreadable = new Map<string, Set<number>>()
-  const listeners = new Set<() => void>()
+  const listeners = new Set<(reason: 'cleared' | 'upgraded') => void>()
   let writes: Promise<unknown> = Promise.resolve()
 
-  function lost() {
+  function lost(reason: 'cleared' | 'upgraded') {
     opening = null
-    for (const listener of [...listeners]) listener()
+    for (const listener of [...listeners]) listener(reason)
   }
 
   function database(): Promise<IDBDatabase> {
@@ -93,8 +132,9 @@ export function createDraftStore({ factory = globalThis.indexedDB, name = DATABA
       request.onsuccess = () => {
         clearTimeout(limit)
         const db = request.result
-        db.onversionchange = () => { db.close(); lost() }
-        db.onclose = lost
+        // No new version means the database is being deleted.
+        db.onversionchange = (event) => { db.close(); lost(event.newVersion === null ? 'cleared' : 'upgraded') }
+        db.onclose = () => lost('cleared')
         resolve(db)
       }
       request.onerror = () => { clearTimeout(limit); reject(storeError(request.error)) }
@@ -163,11 +203,12 @@ export function createDraftStore({ factory = globalThis.indexedDB, name = DATABA
         const all = [...before, info]
         const kept = keep(all, unreadable.get(draft.id) ?? new Set(), at, false)
         for (const copy of before) if (!kept.has(copy.seq)) copies.delete([draft.id, copy.seq])
-        const { bytes, ...rest } = draft
-        delete (rest as StoredDraft).damaged
+        const { bytes, ...written } = draft
+        delete (written as StoredDraft).damaged
+        const rest = head ? { ...written, ...beside(head) } : written
         copies.add({ ...rest, bytes, seq } satisfies Copy)
         heads.put({ ...rest, seq, size: bytes.byteLength, copies: all.filter((copy) => kept.has(copy.seq)) } satisfies Head)
-        done({ found: head !== undefined })
+        done({ found: head !== undefined, kept: beside(rest) })
       })
     }).then((result) => {
       seen.set(draft.id, seq)
@@ -194,7 +235,7 @@ export function createDraftStore({ factory = globalThis.indexedDB, name = DATABA
       return (await readHeads()).filter((head) => head.owner === owner).map(headOf).sort((a, b) => b.savedAt - a.savedAt || b.seq - a.seq)
     },
 
-    async read(id) {
+    async read(id, { claim = false } = {}) {
       const found = await transaction<{ head?: Head; copies: Copy[] }>('readonly', (tx, done, abort) => {
         const result: { head?: Head; copies: Copy[] } = { copies: [] }
         done(result)
@@ -202,7 +243,8 @@ export function createDraftStore({ factory = globalThis.indexedDB, name = DATABA
         then(tx.objectStore('copies').getAll(range(id)) as IDBRequest<Copy[]>, abort, (copies) => { result.copies = copies })
       })
       if (!found.head) return null
-      seen.set(id, found.head.seq)
+      const head = found.head
+      if (claim) seen.set(id, head.seq)
       // Everything newer than the copy returned is missing or unreadable, and is counted.
       const expected = [...found.head.copies].sort((a, b) => b.seq - a.seq)
       const bad = new Set<number>()
@@ -210,7 +252,8 @@ export function createDraftStore({ factory = globalThis.indexedDB, name = DATABA
         const copy = found.copies.find((c) => c.seq === info.seq)
         if (copy && (await intact(copy))) {
           unreadable.set(id, bad)
-          return bad.size ? { ...draftOf(copy), damaged: bad.size } : draftOf(copy)
+          const draft = { ...draftOf(copy), ...beside(head) }
+          return bad.size ? { ...draft, damaged: bad.size } : draft
         }
         bad.add(info.seq)
       }
@@ -228,9 +271,9 @@ export function createDraftStore({ factory = globalThis.indexedDB, name = DATABA
       if (!head) return []
       const { copies, ...rest } = head
       return copies
-        .filter((copy) => copy.checkpoint && copy.seq !== head.seq)
+        .filter((copy) => (copy.checkpoint || copy.pinnedUntil !== undefined) && copy.seq !== head.seq)
         .sort((a, b) => b.seq - a.seq)
-        .map(({ checkpoint: _, ...copy }) => ({ ...rest, ...copy }))
+        .map(({ checkpoint: _, pinnedUntil: __, ...copy }) => ({ ...rest, ...copy }))
     },
 
     async readCopy(id, seq) {
@@ -240,6 +283,30 @@ export function createDraftStore({ factory = globalThis.indexedDB, name = DATABA
       if (!copy) return null
       if (!(await intact(copy))) throw new StoreError('damaged', 'That copy cannot be read.')
       return draftOf(copy)
+    },
+
+    patch(id, meta) {
+      return transaction<boolean>('readwrite', (tx, done, abort) => {
+        const heads = tx.objectStore('heads')
+        then(heads.get(id) as IDBRequest<Head | undefined>, abort, (head) => {
+          done(head !== undefined)
+          if (head) heads.put({ ...head, ...meta, id })
+        })
+      })
+    },
+
+    pin(id, seq, until) {
+      return transaction<boolean>('readwrite', (tx, done, abort) => {
+        const heads = tx.objectStore('heads')
+        then(heads.get(id) as IDBRequest<Head | undefined>, abort, (head) => {
+          const copy = head?.copies.find((c) => c.seq === seq)
+          done(copy !== undefined)
+          if (!head || !copy) return
+          if (until === null) delete copy.pinnedUntil
+          else copy.pinnedUntil = until
+          heads.put(head)
+        })
+      })
     },
 
     async has(id) {

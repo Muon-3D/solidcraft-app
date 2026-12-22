@@ -77,6 +77,7 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
   let files = 0
   let wantedTheme: EditorThemeId | null = null
   let pointer = false
+  const activity = new Set<() => void>()
 
   const win = () => frame?.contentWindow as (Window & { solidcraft?: SolidcraftApi }) | null | undefined
   const host = () => (ready ? win()?.solidcraft : undefined)
@@ -150,9 +151,31 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     watchTimer = timers.setTimeout(() => watch(mine, read ? 0 : emptyFor + WATCH_MS), WATCH_MS)
   }
 
+  /** `ui.operations` lists work under way. Feature checks only read the design. */
+  async function computing(app: SolidcraftApi): Promise<boolean | null> {
+    try {
+      const reply = await app.request('ui.operations')
+      if (!Array.isArray(reply?.operations)) return null
+      return reply.operations.some((row: { key?: string }) => !String(row?.key).startsWith('feature-check:'))
+    } catch {
+      return null
+    }
+  }
+
+  /** `document.revision` never says a drag is open; the answer to `control.subscribe` does. */
+  async function dragging(app: SolidcraftApi): Promise<boolean | null> {
+    try {
+      return (await app.request('control.subscribe'))?.in_progress === true
+    } catch {
+      return null
+    }
+  }
+
   function watchPointer() {
     // Same origin, so the shell may listen. A release outside the window is caught by the next move.
     const listen = (type: string, run: (event: PointerEvent) => void) => win()?.addEventListener?.(type, run as EventListener, true)
+    const acted = () => { for (const listener of [...activity]) listener() }
+    for (const type of ['pointerdown', 'pointerup', 'keydown', 'drop', 'paste']) listen(type, acted)
     listen('pointerdown', () => { pointer = true })
     for (const type of ['pointerup', 'pointercancel', 'blur']) listen(type, () => { pointer = false })
     listen('pointermove', (event) => { pointer = event.buttons !== 0 })
@@ -165,8 +188,9 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     set({ phase: 'ready', received: total ?? received, total })
     if (wantedTheme) applyTheme(wantedTheme).catch(() => {})
     if (can.push) {
-      unsubscribe = host()!.subscribe!((s) => {
-        if (mine === generation) emit({ documentId: s.document_id, revision: s.revision, inProgress: s.in_progress })
+      unsubscribe = host()!.subscribe!(() => {
+        // The notice may not say what is computing, so ask.
+        port.state().then((state) => { if (mine === generation) emit(state) }, () => {})
       })
     }
     poll(mine)
@@ -257,9 +281,21 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
 
     pointerDown: () => pointer,
 
-    async state() {
-      const reply = await call((app) => app.request('document.revision'))
-      return { documentId: reply.document_id, revision: reply.revision, inProgress: reply.in_progress ?? busy }
+    state() {
+      return call(async (app): Promise<DesignState> => {
+        // Asked in this order: work that has ended by then is in the revision read after it.
+        const working = computing(app)
+        const drag = dragging(app)
+        const reply = await app.request('document.revision')
+        const inProgress = reply.in_progress ?? (await drag)
+        const known = reply.computing ?? (await working)
+        return {
+          documentId: reply.document_id,
+          revision: reply.revision,
+          inProgress: busy || inProgress === true,
+          computing: inProgress === null ? null : known,
+        }
+      })
     },
 
     snapshot() {
@@ -346,6 +382,11 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     async theme(id) {
       wantedTheme = id
       if (ready) await applyTheme(id)
+    },
+
+    onActivity(listener) {
+      activity.add(listener)
+      return () => { activity.delete(listener) }
     },
 
     onChange(listener) {

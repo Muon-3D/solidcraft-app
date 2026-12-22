@@ -9,7 +9,7 @@ function stoppedText(session: Session): string {
   if (!design) return 'Reopening starts the editor again with no design open.'
   const at = session.savedAt()
   const behind = session.dirty.value
-  if (at !== null) return `Your work from ${clock(at)} is safe.${behind ? ' Changes after that are lost.' : ''}`
+  if (at !== null) return `Your work from ${clock(at)} is safe.${behind ? ' Anything done after that is lost.' : ''}`
   return behind ? `${design.name} was never saved on this device. Reopening loses it.` : 'Nothing had been changed.'
 }
 

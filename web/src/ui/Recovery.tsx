@@ -80,7 +80,7 @@ function Card({ session, head, small }: { session: Session; head: DraftHead; sma
   )
 }
 
-/** Copies kept from earlier in a design's life, about one for every ten minutes of work. */
+/** Copies kept from earlier in a design's life, further apart the older they are. */
 export function EarlierCopies({ session }: { session: Session }) {
   const shown = session.earlier.value
   const dialog = useRef<HTMLDialogElement>(null)
@@ -99,6 +99,9 @@ export function EarlierCopies({ session }: { session: Session }) {
     <dialog ref={dialog} class="dialog earlier" aria-label={`Earlier copies of ${head.name}`}
       onCancel={(event) => { event.preventDefault(); close() }}>
       <h2>Earlier copies of {head.name}</h2>
+      <p class="muted small">
+        Kept about every ten minutes of work for the last three hours, then one an hour for a day and one a day for 30 days.
+      </p>
       {copies.length ? (
         <ul>
           {copies.map((copy) => (
@@ -110,7 +113,7 @@ export function EarlierCopies({ session }: { session: Session }) {
             </li>
           ))}
         </ul>
-      ) : <p>There are none yet. One is kept about every ten minutes of work, for 30 days.</p>}
+      ) : <p>There are none yet.</p>}
       <div class="dialog-actions"><Button onClick={close}>Close</Button></div>
     </dialog>
   )

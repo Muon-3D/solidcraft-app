@@ -21,7 +21,7 @@ export function Home({ session, onOpen, small }: { session: Session; onOpen(): v
             ? <Loading progress={progress} onRetry={() => session.reopen()} /> : null}
         <Recovery session={session} small={small} />
         <p class="muted small">
-          Designs are kept in this browser, on this device only. Clearing site data removes them, so download the ones you need elsewhere.
+          Designs are kept in this browser, on this device only. Clearing site data removes them, so download the ones you need elsewhere. A private window keeps nothing after it is closed.
         </p>
       </div>
     </main>

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { serve } from '../serve.mjs'
-import { launch, watch } from './browser.mjs'
+import { launch, until, watch } from './browser.mjs'
 
 const [directory = 'site', captures] = process.argv.slice(2)
 if (captures) mkdirSync(captures, { recursive: true })
@@ -27,6 +27,7 @@ try {
     await page.waitForTimeout(800)
     await page.screenshot({ path: join(captures, name + '.png') })
   }
+  const bodies = (count) => until(async () => (await volumes()).length === count, count + ' bodies')
   const newDesign = async () => {
     await button('New design').click()
     await chip('No changes yet')
@@ -39,9 +40,9 @@ try {
   await run('solid.box', { length: 30, width: 20, height: 10, body_name: 'Plate' })
   await chip('Saved on this device')
   await button('Undo').click()
-  await editor().waitForFunction(async () => (await window.solidcraft.inspect()).bodies.length === 0)
+  await bodies(0)
   await button('Redo').click()
-  await editor().waitForFunction(async () => (await window.solidcraft.inspect()).bodies.length === 1)
+  await bodies(1)
   await capture('editor-part')
 
   const [download] = await Promise.all([page.waitForEvent('download'), button('Download').click()])
@@ -51,8 +52,9 @@ try {
   await button('Muon CAD home').click()
   await newDesign()
   await page.getByLabel('Design file').setInputFiles(file)
-  await editor().waitForFunction(async () => (await window.solidcraft.inspect()).bodies.length === 1)
-  assert.ok(Math.abs((await volumes())[0] - 6000) < 0.001)
+  await bodies(1)
+  const reopened = await volumes()
+  assert.ok(reopened.length === 1 && Math.abs(reopened[0] - 6000) < 0.001, 'volumes after reopening: ' + JSON.stringify(reopened))
   console.log('Undo, redo, %s downloaded and reopened · 6000 mm³', download.suggestedFilename())
 
   // Escape closes the editor's preferences without a click in the editor first.

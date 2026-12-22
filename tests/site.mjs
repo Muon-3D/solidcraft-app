@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { assemble } from '../assemble-site.mjs'
 import { serve } from '../serve.mjs'
 import { SITES } from '../site-headers.mjs'
-import { launch, watch } from './browser.mjs'
+import { launch, until, watch } from './browser.mjs'
 import { makeEditor } from './stand-in.mjs'
 
 const shell = fileURLToPath(new URL('../web/dist', import.meta.url))
@@ -72,12 +72,12 @@ const version = async (page) => {
 const kept = async (page) => {
   await page.evaluate(() => navigator.serviceWorker.ready)
   await page.waitForFunction(() => navigator.serviceWorker.controller)
-  await editor(page).waitForFunction(async () => {
+  await until(() => editor(page).evaluate(async () => {
     for (const name of await caches.keys()) {
       if (name.startsWith('solidcraft-app /cad/ ') && await caches.match(new URL('build-complete', location.href).href, { cacheName: name })) return true
     }
     return false
-  }, null, { polling: 250 })
+  }), 'the editor to be kept')
 }
 
 await check('a design under the site’s own policy: Wasm, a compute worker and no violation', async (page, verify) => {
@@ -142,7 +142,8 @@ await check('a new release replaces both, shell and editor', async (page, verify
 await check('an old shell never runs a new editor', async (page) => {
   await start('mixed')
   let loads = 0
-  page.on('load', () => { loads += 1 })
+  // Not 'load': the editor asks for the reload before the first page has finished loading.
+  page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) loads += 1 })
   await page.goto(site.url)
   await page.getByRole('heading', { name: "The editor couldn't start" }).waitFor({ timeout: 30_000 })
   await page.getByText(/parts of two releases/).waitFor()

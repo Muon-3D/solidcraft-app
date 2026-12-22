@@ -93,3 +93,11 @@ export async function watch(context) {
   verify.errors = errors
   return verify
 }
+
+/** Waits for an async check to hold. `waitForFunction` takes a promise itself for "true". */
+export async function until(check, what, ms = 180_000) {
+  for (const end = Date.now() + ms; !(await check());) {
+    assert.ok(Date.now() < end, 'Timed out waiting for ' + what)
+    await new Promise((done) => setTimeout(done, 200))
+  }
+}

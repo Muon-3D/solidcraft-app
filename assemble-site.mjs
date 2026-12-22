@@ -38,14 +38,17 @@ function addToHead(html, tag) {
 
 /**
  * The first script of the editor's page. It runs from the server and from the editor's own cache.
+ * - It names itself in `muonEditor`; a shell that finds no name there knows the page's scripts were
+ *   refused, and fetches the editor again (web/src/editor/repair.ts).
  * - Without `?embed=editor` the editor is the full upstream app, so the page leaves for the shell.
  * - A shell built for another editor reloads once; if that does not bring them together, the editor
- *   does not start, and the shell shows why.
+ *   does not start, and tells the shell.
  */
 export const guard = (editor) => `<script>
 (function () {
-  if (!/\\?${EDITOR_QUERY.slice(1)}/.test(location.search)) { window.stop(); location.replace('/'); return; }
   var editor = ${JSON.stringify(editor)}, key = 'muon-cad:reload', wanted = null;
+  window.muonEditor = editor;
+  if (!/\\?${EDITOR_QUERY.slice(1)}/.test(location.search)) { window.stop(); location.replace('/'); return; }
   try { if (parent !== window) wanted = parent.document.querySelector('meta[name="muon-editor"]').content; } catch (e) {}
   if (!wanted) return;
   if (wanted === editor) { try { sessionStorage.removeItem(key); } catch (e) {} return; }
@@ -55,7 +58,8 @@ export const guard = (editor) => `<script>
     if (sessionStorage.getItem(key) !== pair) { sessionStorage.setItem(key, pair); parent.location.reload(); return; }
   } catch (e) {}
   document.documentElement.innerHTML = '<head><title>Muon CAD</title></head><body><div id="solidcraft_loading">'
-    + 'Muon CAD failed to start: this browser holds parts of two releases. Connect to the internet and reload the page.</div></body>';
+    + 'Muon CAD failed to start: the page and the editor are from different releases. Reload the page to try again.</div></body>';
+  parent.dispatchEvent(new parent.Event('muon-editor-stuck'));
 })();
 </script>`
 

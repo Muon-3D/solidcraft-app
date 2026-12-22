@@ -10,6 +10,60 @@ import { serve } from '../serve.mjs'
 import { HASHED, IMMUTABLE, SITES, editorHashes, inlineScriptHashes, nginx } from '../site-headers.mjs'
 import { makeEditor, makeShell } from './stand-in.mjs'
 
+/** The `{ … }` blocks of the server, by location, and what is set outside them. */
+function blocks(text) {
+  const server = text.slice(text.indexOf('server {'))
+  const found = []
+  let outside = server
+  for (const match of server.matchAll(/^  location (?:(=|~|\^~) )?(?:"([^"]*)"|(\S+)) \{/gm)) {
+    let depth = 0
+    let end = match.index + match[0].length - 1
+    do {
+      if (server[end] === '{') depth += 1
+      if (server[end] === '}') depth -= 1
+      end += 1
+    } while (depth)
+    const body = server.slice(match.index + match[0].length, end - 1)
+    found.push({ kind: match[1] ?? '', at: match[2] ?? match[3], body })
+    outside = outside.replace(server.slice(match.index, end), '')
+  }
+  return { found, outside }
+}
+
+/** The block nginx picks: exact, then the longest `^~` prefix, then the first pattern, then the longest prefix. */
+function pick(found, path) {
+  const exact = found.find((block) => block.kind === '=' && block.at === path)
+  if (exact) return exact
+  const prefix = found.filter((block) => (block.kind === '' || block.kind === '^~') && path.startsWith(block.at))
+    .sort((a, b) => b.at.length - a.at.length)[0]
+  if (prefix?.kind === '^~') return prefix
+  return found.find((block) => block.kind === '~' && new RegExp(block.at).test(path)) ?? prefix
+}
+
+function differences(text, served) {
+  const { found, outside } = blocks(text)
+  const added = (part) => [...part.matchAll(/add_header (\S+) "([^"]*)"( always)?;/g)]
+    .map(([, name, value, always]) => ({ name: name.toLowerCase(), value, always: Boolean(always) }))
+  const wrong = []
+  for (const [address, response] of Object.entries(served)) {
+    const block = pick(found, address.split('?')[0])
+    // A location with no header of its own inherits the server's.
+    const own = added(block.body)
+    const headers = own.length ? own : added(outside)
+    const sent = (name) => headers.find((header) => header.name === name)
+    const names = ['content-security-policy', 'x-content-type-options', 'referrer-policy', 'x-robots-tag']
+    for (const name of names) {
+      if (sent(name)?.value !== response.headers[name] || !sent(name)?.always) wrong.push(`${address}: ${name}`)
+    }
+    // Errors and redirects are never cached by serve.mjs; nginx leaves them without a rule.
+    if (response.status === 200) {
+      const cache = sent('cache-control')
+      if (cache?.value !== response.headers['cache-control'] || cache?.always) wrong.push(`${address}: cache-control`)
+    } else if (sent('cache-control')?.always) wrong.push(`${address}: cache-control on an error`)
+  }
+  return wrong
+}
+
 const work = mkdtempSync(join(tmpdir(), 'muon-cad-headers-'))
 const staging = SITES.staging
 let server
@@ -177,15 +231,23 @@ try {
     assert.deepEqual([again.status, again.body.length], [304, 0])
   })
 
-  await check('the nginx example says the same', async () => {
+  await check('each nginx location sends what serve.mjs sends', async () => {
     const text = nginx({ root: '/srv/cad', hashes: editorHashes(site) })
-    for (const path of ['/', asset, editorPage.split('?')[0], '/embed.html', '/auth/callback.html', '/auth/logout.html', '/classic/']) {
-      const response = await get(path === '/cad/' ? editorPage : path)
-      assert.ok(text.includes(`add_header Content-Security-Policy "${response.headers['content-security-policy']}" always;`), path)
+    const served = {}
+    for (const path of ['/', '/index.html', asset, '/sw.js', '/fonts/nothing', '/embed.html', '/auth/callback.html',
+      '/auth/logout.html', '/classic/', '/cad', editorPage, '/cad/index.html?embed=editor', '/cad/sw.js',
+      `/cad/${names.script}`, `/cad/${names.module}`, `/cad/${names.module}.br`, '/.hidden']) {
+      served[path] = await get(path)
     }
+    assert.deepEqual(differences(text, served), [])
     assert.ok(text.includes('brotli_static on;') && text.includes('if ($muon_cad_leave) { return 302 /; }'))
     assert.ok(!text.includes('try_files $uri /index.html'), 'a fallback to the page')
     assert.equal(readdirSync(site).includes('nginx.conf'), false)
+    // The check itself notices two policies in each other's places, and a year's caching of the wrong files.
+    const [shellRule, editorRule] = [served['/'], served[editorPage]].map((response) => response.headers['content-security-policy'])
+    const swapped = text.replaceAll(shellRule, '\0').replaceAll(editorRule, shellRule).replaceAll('\0', editorRule)
+    assert.ok(differences(swapped, served).length > 0, 'swapped policies were not noticed')
+    assert.ok(differences(text.replaceAll('no-cache', IMMUTABLE), served).length > 0, 'wrong caching was not noticed')
   })
 } finally {
   await server?.close()

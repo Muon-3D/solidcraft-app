@@ -18,11 +18,13 @@ const fileAt = (path) => {
   }
 }
 
-export async function serve(directory, { port = 0, host = '127.0.0.1', site = SITES.staging } = {}) {
+// `policy` and `delay` are for the tests: the script hashes of another release, and a slow connection.
+export async function serve(directory, { port = 0, host = '127.0.0.1', site = SITES.staging, policy, delay } = {}) {
   const root = realpathSync.native(directory)
   // Read again when a new release lands under a running server.
   let cached = { mtime: null, hashes: [] }
   const hashes = () => {
+    if (policy) return policy
     const mtime = fileAt(join(root, 'cad/index.html'))?.mtimeMs ?? null
     if (mtime !== cached.mtime) cached = { mtime, hashes: editorHashes(root) }
     return cached.hashes
@@ -87,7 +89,7 @@ export async function serve(directory, { port = 0, host = '127.0.0.1', site = SI
     pipeline(createReadStream(body), response, () => {})
   }
 
-  const server = createServer((request, response) => {
+  const answer = (request, response) => {
     try {
       handle(request, response)
     } catch (error) {
@@ -95,6 +97,11 @@ export async function serve(directory, { port = 0, host = '127.0.0.1', site = SI
       if (!response.headersSent) response.writeHead(500)
       response.end()
     }
+  }
+  const server = createServer((request, response) => {
+    const wait = delay?.(request.url) ?? 0
+    if (wait) setTimeout(answer, wait, request, response).unref()
+    else answer(request, response)
   })
   await new Promise((done, reject) => {
     server.once('error', reject)

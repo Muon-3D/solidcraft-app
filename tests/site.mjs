@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assemble } from '../assemble-site.mjs'
 import { serve } from '../serve.mjs'
-import { SITES } from '../site-headers.mjs'
+import { SITES, editorHashes } from '../site-headers.mjs'
 import { launch, until, watch } from './browser.mjs'
 import { makeEditor } from './stand-in.mjs'
 
@@ -32,13 +32,14 @@ let failed = 0
 let site
 const start = async (release, options) => { site = await serve(releases[release], options) }
 /** Another release at the same address. */
-const deploy = async (release) => {
+const deploy = async (release, options = {}) => {
   const { port } = new URL(site.url)
   await site.close()
-  await start(release, { port: Number(port) })
+  await start(release, { ...options, port: Number(port) })
 }
 
 async function check(name, run) {
+  if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   const verify = await watch(context)
   await context.addInitScript(() => { try { localStorage.setItem('fake-editor:ms', '200') } catch { /* a blank page */ } })
@@ -124,19 +125,74 @@ await check('with both workers running: /cad/ leaves for the shell, a missing fi
   await assert.rejects(page.goto(site.url + 'nothing'), /ERR_HTTP_RESPONSE_CODE_FAILURE/)
 })
 
+const cards = (page) => page.locator('.drafts li')
+const wanted = (page) => page.locator('meta[name="muon-editor"]').getAttribute('content')
+/** Until the frame holds this release and has started. */
+const running = (page, name) => until(async () => {
+  try {
+    return await page.evaluate(() => document.querySelector('iframe.editor-frame')?.contentWindow?.standIn?.version) === '0.0.0-' + name
+  } catch {
+    return false // The page is reloading.
+  }
+}, 'release ' + name, 60_000)
+
 await check('a new release replaces both, shell and editor', async (page, verify) => {
   await start('one')
   await page.goto(site.url)
   await design(page)
   await kept(page)
-  const wanted = () => page.locator('meta[name="muon-editor"]').getAttribute('content')
-  const before = await wanted()
+  const before = await wanted(page)
   await deploy('two')
   await page.reload()
+  await running(page, 'two')
+  assert.notEqual(await wanted(page), before)
   await design(page)
-  assert.equal(await version(page), '0.0.0-two')
-  assert.notEqual(await wanted(), before)
   verify()
+})
+
+await check('a release kept under the old policy is repaired by the page, and drafts stay', async (page) => {
+  await start('one')
+  await page.goto(site.url)
+  await design(page)
+  await page.locator('.save-state').filter({ hasText: 'Saved on this device' }).waitFor()
+  await kept(page)
+  // The new files under the old release's script hashes, as between copying files and reloading nginx.
+  await deploy('two', { policy: editorHashes(releases.one) })
+  await page.reload()
+  await until(() => page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      if (name.includes('0.0.0-two') && await caches.match(new URL('cad/build-complete', location.href).href, { cacheName: name })) return true
+    }
+    return false
+  }), 'the second release to be kept', 60_000)
+  await deploy('two')
+  await page.reload()
+  await running(page, 'two')
+  assert.equal(await cards(page).count(), 1, 'the draft is gone')
+  await design(page)
+})
+
+await check('a slow download after a release: the old pair keeps working, then the new one takes over', async (page) => {
+  await start('one')
+  await page.goto(site.url)
+  await design(page)
+  await kept(page)
+  const before = await wanted(page)
+  // Longer than the editor's worker waits (20 s) before it starts its kept copy.
+  await deploy('two', { delay: (url) => (url.endsWith('_bg.wasm') ? 35_000 : 0) })
+  await page.reload()
+  await running(page, 'one')
+  assert.equal(await wanted(page), before)
+  await design(page)
+  await until(() => page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      if (name.includes('0.0.0-two') && await caches.match(new URL('cad/build-complete', location.href).href, { cacheName: name })) return true
+    }
+    return false
+  }), 'the second release to finish downloading', 90_000)
+  await page.reload()
+  await running(page, 'two')
+  assert.notEqual(await wanted(page), before)
 })
 
 await check('an old shell never runs a new editor', async (page) => {
@@ -146,7 +202,7 @@ await check('an old shell never runs a new editor', async (page) => {
   page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) loads += 1 })
   await page.goto(site.url)
   await page.getByRole('heading', { name: "The editor couldn't start" }).waitFor({ timeout: 30_000 })
-  await page.getByText(/parts of two releases/).waitFor()
+  await page.getByText(/different releases/).waitFor()
   assert.equal(await editor(page).evaluate(() => typeof window.solidcraft), 'undefined')
   assert.equal(loads, 2, 'one reload, not a loop')
   await deploy('two')

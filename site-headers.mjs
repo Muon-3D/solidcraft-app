@@ -168,14 +168,25 @@ server {
   # ssl_certificate and ssl_certificate_key: the host's own.
   root ${root};
   absolute_redirect off;
+  # For the answers of a location that sets none of its own: redirects and refused files.
+${Object.entries(headersFor('/', { site, hashes })).filter(([name]) => name !== 'Cache-Control')
+    .map(([name, value]) => `  add_header ${name} "${value}" always;`).join('\n')}
   include mime.types;
   types { application/manifest+json webmanifest; text/javascript mjs; }
   gzip_static on;
   brotli_static on;
   gzip_vary on;
 
-  location = /cad { if ($args ~ "${EDITOR_QUERY}") { return 301 /cad/?$args; } return 302 /; }
+  location = /cad {
+    if ($args ~ "${EDITOR_QUERY}") { return 301 /cad/?$args; }
+    return 302 /;
+${headers('/cad')}
+  }
 ${EDITOR_DOCUMENTS.map(editorDocument).join('\n')}
+  location ~ "^/cad/.*\\.(br|gz)$" {
+    return 404;
+${headers('/cad/x')}
+  }
   location ~ "\\.(br|gz)$" { return 404; }
   location ~ /\\. { return 404; }
   location ~ "${HASHED[1]}" {

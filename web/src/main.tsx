@@ -4,6 +4,7 @@ import { App, SMALL_SCREEN } from './app.tsx'
 import { createTabLocks } from './drafts/lock.ts'
 import { createDraftStore } from './drafts/store.ts'
 import { createFrameEditor } from './editor/frame.ts'
+import { watchRelease } from './editor/repair.ts'
 import { createSession } from './session.ts'
 import { createTheme } from './theme.ts'
 
@@ -15,6 +16,9 @@ const mount = document.createElement('div')
 mount.className = 'editor-mount'
 
 const port = createFrameEditor({ url: __EDITOR_URL__, compatibilityUrl: __EDITOR_COMPAT_URL__, mount })
+// Named by the assembly; a shell on its own has none.
+const wanted = document.querySelector<HTMLMetaElement>('meta[name="muon-editor"]')?.content
+if (wanted) watchRelease({ mount, wanted, restart: () => port.restart() })
 const small = () => matchMedia(SMALL_SCREEN).matches
 const hidden = signal(document.visibilityState === 'hidden')
 document.addEventListener('visibilitychange', () => { hidden.value = document.visibilityState === 'hidden' })

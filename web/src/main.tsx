@@ -9,6 +9,7 @@ import { createTheme } from './theme.ts'
 
 declare const __EDITOR_URL__: string
 declare const __EDITOR_COMPAT_URL__: string
+declare const __SHELL_WORKER__: boolean
 
 const mount = document.createElement('div')
 mount.className = 'editor-mount'
@@ -45,3 +46,10 @@ render(<App session={session} theme={theme} mount={mount} />, document.getElemen
 // The page is up; the engine loads behind it, unless the person is saving data or could not use it.
 const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
 if (!saving && !small()) port.start()
+
+// After the page is up, so it costs the first visit nothing. Only a built shell has a worker.
+if (__SHELL_WORKER__ && 'serviceWorker' in navigator) {
+  const register = () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) }
+  if (document.readyState === 'complete') register()
+  else addEventListener('load', register)
+}

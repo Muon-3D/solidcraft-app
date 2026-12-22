@@ -1,15 +1,18 @@
-// Check an assembled release against both the offline manifest and the matching source checkout.
+// Check an assembled site against its offline manifests and the matching source checkout of the editor.
+//   node tests/verify-build.mjs [site] [editor source]
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import zlib from 'node:zlib'
 
 const [site = 'site', source = '../solidcraft'] = process.argv.slice(2)
-const root = realpathSync(site)
-const read = name => {
+const root = realpathSync(join(site, 'cad'))
+const shell = realpathSync(site)
+const read = (name, from = root) => {
   assert.ok(!name.startsWith('/') && !name.includes('\\') && !name.split('/').includes('..'), name)
-  const file = realpathSync(join(root, name))
-  assert.ok(file.startsWith(root + sep), name)
+  const file = realpathSync(join(from, name))
+  assert.ok(file.startsWith(from + sep), name)
   return readFileSync(file)
 }
 const build = JSON.parse(read('build.json'))
@@ -43,6 +46,22 @@ assert.ok(WebAssembly.validate(code), 'Invalid editor WebAssembly')
 for (const name of ['LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'THIRD-PARTY-LICENSES.txt', 'ATTRIBUTION.md']) {
   const licence = readFileSync(join(source, name))
   assert.ok(licence.length && code.includes(licence), 'Missing embedded ' + name)
+}
+
+// The shell: built for this editor, its offline list true, and nothing of the editor's in it.
+const page = read('index.html', shell).toString()
+const editor = /<meta name="muon-editor" content="([0-9a-f]{16})">/.exec(page)?.[1]
+assert.ok(editor && build.version.endsWith('-muon-' + editor), 'The shell was not built for this editor')
+assert.match(page, /<title>Muon CAD<\/title>/)
+const kept = JSON.parse(/^\/\* @build \*\/ const RELEASE = "[0-9a-f]{16}", FILES = (.*);$/m.exec(read('sw.js', shell).toString())[1])
+for (const { file, sha256 } of kept) {
+  assert.ok(!file.startsWith('cad/'), file)
+  assert.equal(createHash('sha256').update(read(file, shell)).digest('hex'), sha256, file)
+}
+assert.equal(JSON.parse(read('manifest.webmanifest', shell)).name, 'Muon CAD')
+for (const [suffix, expand] of [['.br', zlib.brotliDecompressSync], ['.gz', zlib.gunzipSync]]) {
+  assert.ok(existsSync(join(root, wasm[0].file + suffix)), 'No compressed editor ' + suffix)
+  assert.ok(expand(read(wasm[0].file + suffix)).equals(code), suffix + ' is not the editor')
 }
 console.log('Release verified · %d offline assets · %d install icons · 4 embedded licence texts and attribution',
   build.files.length, manifest.icons.length)

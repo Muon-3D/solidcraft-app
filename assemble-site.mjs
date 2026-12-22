@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import {
-  cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
+  constants, cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
   renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
@@ -109,7 +109,7 @@ async function compress(root) {
     if (!COMPRESSED.includes(extname(file)) || size < 1024) continue
     const quality = size > LARGE ? Number(process.env.BROTLI_QUALITY ?? 9) : 11
     for (const [suffix, stream] of [
-      ['.br', zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: size } })],
+      ['.br', zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: size, [zlib.constants.BROTLI_PARAM_LGWIN]: 22 + (size > LARGE ? 2 : 0) } })],
       ['.gz', zlib.createGzip({ level: 9 })],
     ]) {
       await pipeline(createReadStream(path), stream, createWriteStream(path + suffix))
@@ -136,7 +136,8 @@ export async function assemble(site, build, shell) {
     mkdirSync(join(staging, 'icons'))
     for (const icon of ICONS) cpSync(join(build, 'icons', icon), join(staging, 'icons', icon))
     const shellFiles = filesUnder(staging)
-    cpSync(build, join(staging, 'cad'), { recursive: true })
+    // A clone where the file system can: the editor is hundreds of megabytes.
+    cpSync(build, join(staging, 'cad'), { recursive: true, mode: constants.COPYFILE_FICLONE })
     const editor = stampEditor(join(staging, 'cad'))
     const release = stampShell(staging, shellFiles, editor)
     writeFileSync(join(staging, 'robots.txt'), 'User-agent: *\nDisallow: /\n')

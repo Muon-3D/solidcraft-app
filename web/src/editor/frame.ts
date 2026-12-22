@@ -338,6 +338,9 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
 
     async preferences(page) {
       await call((app) => app.request('ui.prefs', { open: page ?? 'General' }))
+      // The keys go to the dialog that just opened: the click that asked for it left them with the shell.
+      frame?.focus()
+      win()?.document?.getElementById('solidcraft_canvas')?.focus()
     },
 
     async theme(id) {

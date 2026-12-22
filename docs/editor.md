@@ -5,16 +5,14 @@ the first branded browser release, before applying the Muon theme. They use
 the bundled sample and a box made in the editor. No account or printer is
 needed.
 
-## Start a design
-
-Open [the start screen](http://127.0.0.1:8080/?webgl&home) to make a new
-design or open a file. Existing `.sc` designs still work.
+These pictures are of the editor on its own, before it was framed by the web shell. The site now
+serves the editor only inside the shell at `/`, so its own start screen and `?sample` are not reachable.
 
 ![Start screen with design templates](screenshots/before/home.png)
 
 ## Inspect a parametric part
 
-Open the [sample plate](http://127.0.0.1:8080/?webgl&sample). Expand
+On the bundled sample plate, expand
 **Sketches** in the browser to find the base, holes, boss and bore. The
 history strip runs along the bottom. The [narrow version](screenshots/before/compact.png)
 shows which tools fit at 840 × 650.
@@ -23,8 +21,7 @@ shows which tools fit at 840 × 650.
 
 ## Check a save and reopen
 
-The [embedded editor](http://127.0.0.1:8080/?webgl&embed=editor) starts
-empty. Run `npm run test:editor` to drive it with the same browser API a host
+Open [the site](http://127.0.0.1:8080/) after `npm run serve`. Run `npm run test:editor` to drive it with the same browser API a host
 uses. The test creates a 30 × 20 × 10 mm box, undoes and redoes that
 operation, exports the document and opens it again. Its volume should be
 6,000 mm³. The test measures the solid after reopening.

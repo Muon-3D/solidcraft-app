@@ -69,3 +69,27 @@ export async function localOnly(context) {
   })
   return () => assert.deepEqual(errors, [])
 }
+
+/**
+ * Collects what must not happen: page errors, a broken content policy, and requests off this machine.
+ * It routes nothing, so the browser's caches and service workers behave as they would.
+ */
+export async function watch(context) {
+  const errors = []
+  await context.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (event) => {
+      console.error(`Content Security Policy: ${event.violatedDirective} blocked ${event.blockedURI} in ${location.pathname}`)
+    })
+  })
+  context.on('page', (page) => {
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => { if (/Content Security Policy/i.test(message.text())) errors.push(message.text()) })
+  })
+  context.on('request', (request) => {
+    const { hostname, protocol } = new URL(request.url())
+    if (!['127.0.0.1', 'localhost'].includes(hostname) && !['blob:', 'data:'].includes(protocol)) errors.push('Nonlocal request to ' + hostname)
+  })
+  const verify = () => assert.deepEqual(errors, [])
+  verify.errors = errors
+  return verify
+}

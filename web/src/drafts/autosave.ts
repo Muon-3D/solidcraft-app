@@ -14,6 +14,10 @@ export const PACE_LIMIT_MS = 30_000
 const HELD_MS = 200
 const HELD_LIMIT_MS = 30_000
 export const CHECK_MS = 5000
+/** How long a command or a drag may hold off a write, and how long `settle` waits for one. */
+export const BUSY_LIMIT_MS = 30_000
+/** After something is typed or clicked, when to look whether it changed anything. */
+const LOOK_MS = 200
 const RETRY_MS = [5000, 15_000, 30_000]
 
 export type SaveFailure = Exclude<StoreErrorKind, 'damaged'> | 'editor'
@@ -22,6 +26,8 @@ export type SaveState =
   | { kind: 'empty' } // a new design nobody has changed: there is nothing to keep
   | { kind: 'editing' }
   | { kind: 'saved'; at: number }
+  | { kind: 'unfinished'; at: number } // the editor has been working too long to have it all written
+  | { kind: 'unsure'; at: number } // written, but the editor cannot say whether that is all
   | { kind: 'failed'; reason: SaveFailure }
 
 /** Runs `run` after `ms`, and returns how to cancel it. */
@@ -93,8 +99,31 @@ export function createAutosave(options: AutosaveOptions): Autosave {
   let cancelCheck: (() => void) | undefined
   let writing: Promise<unknown> = Promise.resolve()
 
+  /** Since when the editor has had work or a drag under way. */
+  let busySince: number | null = null
+  /** Something was done in the editor and it has not been asked since. */
+  let looking = false
+
   const behind = () => owed || latest.revision !== (durable ?? options.opened).revision
+  const busy = (of: DesignState) => of.inProgress || of.computing === true
   const unsaved = () => behind() || state.peek().kind === 'failed'
+
+  /** What may be said once `latest` is all written: "saved" only when the editor says it is idle. */
+  function rest() {
+    const at = savedAt.peek()
+    if (at === null) state.value = { kind: 'empty' }
+    else if (latest.computing === null) state.value = { kind: 'unsure', at }
+    else state.value = { kind: 'saved', at }
+  }
+
+  /** Takes in what the editor says now. */
+  function note(next: DesignState) {
+    latest = next
+    if (!busy(next)) busySince = null
+    else busySince = Math.min(busySince ?? now(), now())
+  }
+
+  const sleep = (ms: number) => new Promise<void>((resolve) => { options.setTimer(resolve, ms) })
 
   function wait(ms: number) {
     cancel?.()
@@ -115,13 +144,31 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     if (stopped || paused) return
     if (next.documentId !== document) return replaced(next)
     const moved = next.revision !== latest.revision
-    latest = next
-    if (!moved) return
-    changedAt = now()
-    firstAt ??= changedAt
-    // A failure stays on show until a write succeeds.
-    if (state.peek().kind !== 'failed') state.value = { kind: 'editing' }
-    schedule()
+    const was = busySince !== null
+    note(next)
+    const failing = state.peek().kind === 'failed'
+    if (moved) {
+      changedAt = now()
+      firstAt ??= changedAt
+      // A failure stays on show until a write succeeds.
+      if (!failing && state.peek().kind !== 'unfinished') state.value = { kind: 'editing' }
+      schedule()
+    } else if (busy(next)) {
+      if (!was && !failing) {
+        state.value = { kind: 'editing' }
+        wait(HELD_MS)
+      }
+    } else if (!behind() && !failing) rest()
+    else if (was && !failing) schedule()
+  }
+
+  function activity() {
+    if (stopped || paused) return
+    looking = true
+    const kind = state.peek().kind
+    if (kind !== 'saved' && kind !== 'empty' && kind !== 'unsure') return
+    state.value = { kind: 'editing' }
+    wait(LOOK_MS)
   }
 
   function replaced(next: DesignState) {
@@ -139,16 +186,23 @@ export function createAutosave(options: AutosaveOptions): Autosave {
   }
 
   async function tick() {
-    if (stopped || paused || !(behind() || state.peek().kind === 'failed')) return
+    const kind = state.peek().kind
+    if (stopped || paused || !(behind() || looking || busySince !== null || kind === 'failed')) return
     try {
       const current = await port.state()
       if (stopped || paused) return
       if (current.documentId !== document) return replaced(current)
-      latest = current
+      note(current)
+      looking = false
       const held = options.busy?.() ?? false
       heldSince = held ? (heldSince ?? now()) : null
-      // A mouse button that never comes up again must not stop saving for good.
-      if (current.inProgress || (held && now() - heldSince! < HELD_LIMIT_MS)) return wait(HELD_MS)
+      // Neither a button that never comes up nor work that never ends may stop saving for good.
+      if (busy(current)) {
+        if (now() - busySince! < BUSY_LIMIT_MS) return wait(HELD_MS)
+        // Nothing new since that was said: only look again.
+        if (!behind() && state.peek().kind === 'unfinished') return wait(1000)
+      } else if (held && now() - heldSince! < HELD_LIMIT_MS) return wait(HELD_MS)
+      if (!behind() && !busy(current) && state.peek().kind !== 'failed') return rest()
       await write()
     } catch (error) {
       failed(error)
@@ -175,7 +229,9 @@ export function createAutosave(options: AutosaveOptions): Autosave {
         revision: snapshot.revision, savedAt: now(),
       }
       if (stopped) throw new StoreError('failed', 'This design is no longer open.')
-      const { found } = await store.put(draft)
+      const { found, kept } = await store.put(draft)
+      // What the store has beside the design may be newer than what is held here.
+      Object.assign(draft, kept)
       if (!found && savedAt.peek() !== null) options.onVanished?.()
       durable = { documentId: document, revision: snapshot.revision, inProgress: false }
       owed = false
@@ -187,14 +243,20 @@ export function createAutosave(options: AutosaveOptions): Autosave {
       // Ask again: an edit made while writing may not have been reported yet.
       const current = await port.state().catch(() => null)
       if (stopped) return draft
-      if (current && current.documentId === document) latest = current
-      if (behind()) {
+      if (current && current.documentId === document) note(current)
+      if (!current) {
+        state.value = { kind: 'unsure', at: draft.savedAt }
+      } else if (busy(latest)) {
+        const long = now() - busySince! >= BUSY_LIMIT_MS
+        state.value = long ? { kind: 'unfinished', at: draft.savedAt } : { kind: 'editing' }
+        wait(long ? 1000 : HELD_MS)
+      } else if (behind()) {
         state.value = { kind: 'editing' }
         changedAt = firstAt = now()
         schedule()
       } else {
         firstAt = null
-        state.value = { kind: 'saved', at: draft.savedAt }
+        rest()
       }
       return draft
     })
@@ -215,7 +277,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
   function check() {
     cancelCheck = options.setTimer(async () => {
       if (stopped) return
-      if (!paused && state.peek().kind === 'saved' && !(await store.has(meta.id).catch(() => true))) {
+      if (!paused && ['saved', 'unsure'].includes(state.peek().kind) && !(await store.has(meta.id).catch(() => true))) {
         if (stopped) return
         options.onVanished?.()
         savedAt.value = null
@@ -228,6 +290,15 @@ export function createAutosave(options: AutosaveOptions): Autosave {
   }
 
   const unsubscribe = port.onChange(changed)
+  const unheard = port.onActivity?.(activity)
+  // A design opened in an editor that cannot say, or is already at work, is not called saved.
+  if (!options.writeNow && savedAt.peek() !== null) {
+    note(options.opened)
+    if (busy(latest)) {
+      state.value = { kind: 'editing' }
+      wait(HELD_MS)
+    } else rest()
+  }
   const unwatch = effect(() => {
     if (hidden.value && !stopped && unsaved()) queueMicrotask(() => { if (!stopped) flush().catch(() => {}) })
   })
@@ -239,6 +310,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     cancel?.()
     cancelCheck?.()
     unsubscribe()
+    unheard?.()
     unwatch()
   }
 
@@ -248,19 +320,32 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     savedAt,
     flush,
     async settle() {
-      let current: DesignState | null = null
-      try {
-        current = await port.state()
-      } catch (error) {
-        if (unsaved()) throw error
-        return
+      const started = now()
+      let waited = 0
+      for (;;) {
+        // No answer is not "nothing changed": this rejects.
+        const current = await port.state()
+        if (current.documentId !== document) break
+        note(current)
+        looking = false
+        // A long command is waited for, so that what it makes is written.
+        if (!busy(current) || Math.max(waited, now() - started) >= BUSY_LIMIT_MS) break
+        await sleep(HELD_MS)
+        waited += HELD_MS
       }
-      if (current.documentId === document) latest = current
-      if (unsaved()) await flush()
+      if (unsaved() || busy(latest)) await flush()
+      if (latest.computing === null) throw new StoreError('failed', 'The editor cannot say whether it has finished.')
+      if (busy(latest)) {
+        if (savedAt.peek() !== null) state.value = { kind: 'unfinished', at: savedAt.peek()! }
+        throw new StoreError('failed', 'The editor is still working.')
+      }
       if (behind()) throw new StoreError('failed', 'The design is still changing.')
     },
     async update(next) {
       meta = { ...meta, ...next, id: meta.id }
+      // A draft already stored takes this on its own: a write of the design never changes it.
+      const { id: _, ...patch } = next
+      await store.patch(meta.id, patch)
       return flush()
     },
     pause() {

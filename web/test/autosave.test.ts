@@ -62,29 +62,113 @@ describe('autosave', () => {
     expect(await h.bodies()).toBe(8)
   })
 
-  it('waits while the editor is in the middle of something, and while a button is down', async () => {
+  it('waits while the editor is busy, and while a button is down', async () => {
     let held = false
     const h = await start({ busy: () => held })
     const seen = watchSnapshots(h)
-    const real = h.port.state
-    let inProgress = true
-    h.port.state = async () => ({ ...(await real()), inProgress })
     await h.box()
+    h.port.fake.set({ inProgress: true })
     await h.clock.advance(10_000)
     expect(seen.count).toBe(0)
     expect(kind(h)).toBe('editing')
-    inProgress = false
+    h.port.fake.set({ inProgress: false, computing: true })
+    await h.clock.advance(5000)
+    expect(seen.count).toBe(0)
     held = true
+    h.port.fake.set({ computing: false })
     await h.clock.advance(5000)
     expect(seen.count).toBe(0)
     held = false
     await h.clock.advance(300)
     expect(seen.count).toBe(1)
+    expect(kind(h)).toBe('saved')
     // A button that never comes up does not stop saving for good.
     held = true
     await h.box()
     await h.clock.advance(35_000)
     expect(await h.bodies()).toBe(2)
+  })
+
+  it('writes what it can after 30 s of an endless operation, and says recent work is not saved', async () => {
+    for (const busy of [{ computing: true }, { inProgress: true }]) {
+      const h = await start()
+      await h.box()
+      h.port.fake.set(busy)
+      await h.clock.advance(29_000)
+      expect(await h.store.read('d1')).toBeNull()
+      await h.clock.advance(3000)
+      expect(await h.bodies()).toBe(1)
+      expect(h.autosave.state.value).toEqual({ kind: 'unfinished', at: h.autosave.savedAt.value })
+      await h.clock.advance(60_000)
+      expect(kind(h)).toBe('unfinished')
+      h.port.fake.set({ computing: false, inProgress: false })
+      await h.clock.advance(2000)
+      expect(kind(h)).toBe('saved')
+    }
+  })
+
+  it('does not call a design saved while the editor works, though no revision has moved', async () => {
+    const h = await start()
+    await h.box()
+    await h.autosave.flush()
+    h.port.fake.set({ computing: true })
+    expect(kind(h)).toBe('editing')
+    h.port.fake.set({ computing: false })
+    await h.clock.advance(1000)
+    expect(kind(h)).toBe('saved')
+  })
+
+  it('settle waits for a long command, so its result is written', async () => {
+    const h = await start()
+    h.port.fake.set({ computing: true })
+    let done = false
+    const settled = h.autosave.settle().then(() => { done = true })
+    await h.clock.advance(3000)
+    expect(done).toBe(false)
+    await h.box()
+    h.port.fake.set({ computing: false })
+    await h.clock.advance(500)
+    await settled
+    expect(await h.bodies()).toBe(1)
+  })
+
+  it('settle gives up on an endless operation, having written what it can', async () => {
+    const h = await start()
+    await h.box()
+    h.port.fake.set({ computing: true })
+    const settled = h.autosave.settle()
+    const refused = expect(settled).rejects.toThrow()
+    await h.clock.advance(31_000)
+    await refused
+    expect(await h.bodies()).toBe(1)
+  })
+
+  it('an editor that cannot say whether it is computing is never called saved', async () => {
+    const h = await start()
+    h.port.fake.set({ computing: null })
+    await h.box()
+    await h.clock.advance(2000)
+    expect(await h.bodies()).toBe(1)
+    expect(h.autosave.state.value).toEqual({ kind: 'unsure', at: h.autosave.savedAt.value })
+    await expect(h.autosave.settle()).rejects.toThrow()
+  })
+
+  it('does not take no answer for saved', async () => {
+    const h = await start()
+    await h.box()
+    await h.autosave.flush()
+    h.port.state = async () => { throw new Error('The editor did not answer in time.') }
+    await expect(h.autosave.settle()).rejects.toThrow('did not answer')
+  })
+
+  it('stops saying saved when something is done in the editor, until it has looked', async () => {
+    const h = await start()
+    await h.box()
+    await h.autosave.flush()
+    h.port.fake.act()
+    expect(kind(h)).toBe('editing')
+    await h.clock.advance(300)
+    expect(kind(h)).toBe('saved')
   })
 
   it('waits ten times as long after a slow snapshot, up to 30 s, but not when asked', async () => {
@@ -249,7 +333,7 @@ describe('autosave', () => {
     await h.box()
     await h.autosave.flush()
     const other = createDraftStore({ factory: h.factory })
-    await other.read('d1')
+    await other.read('d1', { claim: true })
     await other.put(await draft({}, 'theirs'))
     await h.box()
     await h.clock.advance(120_000)
@@ -274,6 +358,9 @@ describe('autosave', () => {
     await h.box()
     const written = await h.autosave.update({ item: 'item-1', base: 3 })
     expect(written).toMatchObject({ id: 'd1', item: 'item-1', base: 3 })
+    await h.autosave.update({ base: 4 })
+    expect(await h.store.read('d1')).toMatchObject({ item: 'item-1', base: 4 })
+    await h.autosave.update({ base: 3 })
     await h.box()
     await h.autosave.flush()
     expect(await h.store.read('d1')).toMatchObject({ item: 'item-1', base: 3 })

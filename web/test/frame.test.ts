@@ -138,6 +138,46 @@ describe('the frame port', () => {
     await expect(port.markSaved(1)).rejects.toMatchObject({ kind: 'refused' })
   })
 
+  it('asks what the editor is busy with, and says when it cannot tell', async () => {
+    let drag = false
+    let rows: { key: string }[] = []
+    let knows = true
+    const { port } = harness({
+      request: async (method: string) => {
+        if (method === 'document.revision') return { document_id: 'd', revision: 1 }
+        if (method === 'control.subscribe') return { document_id: 'd', revision: 1, ...(drag ? { in_progress: true } : {}) }
+        if (method === 'ui.operations' && knows) return { operations: rows }
+        throw new Error('unknown method ' + method)
+      },
+    })
+    port.start()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(await port.state()).toMatchObject({ inProgress: false, computing: false })
+    const seen: unknown[] = []
+    port.onChange((s) => seen.push([s.inProgress, s.computing]))
+    drag = true
+    rows = [{ key: 'history:4' }]
+    await vi.advanceTimersByTimeAsync(1000)
+    drag = false
+    rows = [{ key: 'feature-check:1' }]
+    await vi.advanceTimersByTimeAsync(1000)
+    knows = false
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(seen).toEqual([[true, true], [false, false], [false, null]])
+  })
+
+  it('tells of anything typed or clicked in the editor', async () => {
+    const heard: Record<string, (() => void)[]> = {}
+    const { port, window } = harness({ request: revision })
+    Object.assign(window, { addEventListener: (type: string, run: () => void) => { (heard[type] ??= []).push(run) } })
+    let acts = 0
+    port.onActivity!(() => { acts += 1 })
+    port.start()
+    await vi.advanceTimersByTimeAsync(200)
+    for (const type of ['keydown', 'pointerup']) for (const run of heard[type]!) (run as (event: object) => void)({ buttons: 0 })
+    expect(acts).toBe(2)
+  })
+
   it('uses the built-in theme where the build has no Muon theme', async () => {
     const themes: string[] = []
     const { port } = harness({

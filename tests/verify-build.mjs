@@ -71,7 +71,8 @@ const egui = 'vendor/egui/crates/epaint_default_fonts/fonts/'
 const fonts = read('licences/FONTS.txt', shell)
 for (const file of ['crates/look/fonts/ibm-plex-sans/OFL.txt', 'crates/look/fonts/ibm-plex-mono/OFL.txt', 'crates/sketch/assets/fonts/drawing-symbols/OFL.txt',
   ...['OFL.txt', 'UFL.txt', 'Hack-Regular.txt', 'emoji-icon-font-mit-license.txt', 'egui-icons.txt'].map((name) => egui + name)]) {
-  assert.ok(fonts.includes(readFileSync(join(source, file))), 'FONTS.txt is missing ' + file)
+  // Line endings are git's to choose.
+  assert.ok(fonts.toString().replaceAll('\r\n', '\n').includes(readFileSync(join(source, file), 'utf8').replaceAll('\r\n', '\n')), 'FONTS.txt is missing ' + file)
 }
 for (const [suffix, expand] of [['.br', zlib.brotliDecompressSync], ['.gz', zlib.gunzipSync]]) {
   assert.ok(existsSync(join(root, wasm[0].file + suffix)), 'No compressed editor ' + suffix)

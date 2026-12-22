@@ -76,6 +76,7 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
   let busy = false
   let files = 0
   let wantedTheme: EditorThemeId | null = null
+  let pointer = false
 
   const win = () => frame?.contentWindow as (Window & { solidcraft?: SolidcraftApi }) | null | undefined
   const host = () => (ready ? win()?.solidcraft : undefined)
@@ -149,8 +150,17 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     watchTimer = timers.setTimeout(() => watch(mine, read ? 0 : emptyFor + WATCH_MS), WATCH_MS)
   }
 
+  function watchPointer() {
+    // Same origin, so the shell may listen. A release outside the window is caught by the next move.
+    const listen = (type: string, run: (event: PointerEvent) => void) => win()?.addEventListener?.(type, run as EventListener, true)
+    listen('pointerdown', () => { pointer = true })
+    for (const type of ['pointerup', 'pointercancel', 'blur']) listen(type, () => { pointer = false })
+    listen('pointermove', (event) => { pointer = event.buttons !== 0 })
+  }
+
   function becomeReady(mine: number) {
     ready = true
+    watchPointer()
     const { received, total } = progress.peek()
     set({ phase: 'ready', received: total ?? received, total })
     if (wantedTheme) applyTheme(wantedTheme).catch(() => {})
@@ -209,6 +219,7 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     ready = false
     last = null
     busy = false
+    pointer = false
     unsubscribe?.()
     unsubscribe = undefined
     timers.clearTimeout(watchTimer)
@@ -243,6 +254,8 @@ export function createFrameEditor(options: FrameEditorOptions): ShellEditorPort 
     restart(restartOptions) {
       load(restartOptions?.compatibility ? (options.compatibilityUrl ?? options.url) : options.url)
     },
+
+    pointerDown: () => pointer,
 
     async state() {
       const reply = await call((app) => app.request('document.revision'))

@@ -34,6 +34,8 @@ export interface ShellEditorPort extends EditorPort {
   markSaved(revision: number): Promise<boolean>
   /** Throws the frame away and loads it again, after a failure or a stop. The design is lost. */
   restart(options?: { compatibility?: boolean }): void
+  /** True while a mouse button or finger is down in the editor. */
+  pointerDown?(): boolean
 }
 
 export type EditorErrorKind = 'not-ready' | 'timeout' | 'stopped' | 'refused' | 'unsupported'

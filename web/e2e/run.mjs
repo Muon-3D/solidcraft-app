@@ -52,11 +52,34 @@ async function check(name, run, options) {
 }
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const frame = (page) => page.frameLocator('iframe.editor-frame')
+const chip = (page, text) => page.locator('.save-state').filter({ hasText: text }).waitFor()
+const addBody = (page) => frame(page).getByRole('button', { name: 'Add body' }).click()
+const bodies = (page, count) => frame(page).getByText(`${count} bodies`).waitFor()
+/** A new design with one body, saved. */
+const savedDesign = async (page) => {
+  await newDesign(page)
+  await addBody(page)
+  await chip(page, 'Saved on this device')
+}
+/**
+ * Makes every further write fail as a full disk does. Injected: Chrome's quota override does not
+ * reach IndexedDB writes of a page that is already open.
+ */
+const fillDisk = async (page) => {
+  await page.evaluate(() => {
+    const add = IDBObjectStore.prototype.add
+    IDBObjectStore.prototype.add = () => { throw new DOMException('full', 'QuotaExceededError') }
+    window.freeDisk = () => { IDBObjectStore.prototype.add = add }
+  })
+  return () => page.evaluate(() => window.freeDisk())
+}
+const card = (page, name) => page.locator('.drafts li', { hasText: name }).locator('button.card')
 const newDesign = async (page) => {
   await button(page, 'New design').click()
   await frame(page).getByRole('button', { name: 'Add body' }).waitFor()
-  await page.getByRole('status').filter({ hasText: 'No new changes' }).waitFor()
-  assert.equal(await page.evaluate(() => document.querySelector('.editor-mount').inert), false, 'the frame stayed inert')
+  await chip(page, 'No changes yet')
+  // The frame is released just after the state is drawn.
+  await page.waitForFunction(() => !document.querySelector('.editor-mount').inert, null, { timeout: 5000 })
 }
 
 for (const host of ['', 'none']) {
@@ -89,8 +112,8 @@ await check('new, rename, undo, redo, download', async (page) => {
   await page.getByRole('textbox', { name: 'Name' }).fill('Bracket')
   await button(page, 'Rename').click()
   await button(page, 'Design Bracket').waitFor()
-  await frame(page).getByRole('button', { name: 'Add body' }).click()
-  await page.getByRole('status').filter({ hasText: 'Not downloaded' }).waitFor()
+  await addBody(page)
+  await chip(page, 'Saved on this device')
   await button(page, 'Undo').click()
   await frame(page).getByText('0 bodies').waitFor()
   await button(page, 'Redo').click()
@@ -98,7 +121,7 @@ await check('new, rename, undo, redo, download', async (page) => {
   const [download] = await Promise.all([page.waitForEvent('download'), button(page, 'Download').click()])
   assert.equal(download.suggestedFilename(), 'Bracket.sc')
   assert.match(readFileSync(await download.path(), 'utf8'), /"name":"Bracket","bodies":\["Body 1"\]/)
-  await page.getByRole('status').filter({ hasText: 'No new changes' }).waitFor()
+  await page.getByText('Downloaded Bracket.sc.').waitFor()
 })
 
 await check('open a file, and keep the design when one does not open', async (page) => {
@@ -107,14 +130,12 @@ await check('open a file, and keep the design when one does not open', async (pa
   }
   await choose('Plate.sc', JSON.stringify({ 'muon-fake-design': 1, name: 'x', bodies: ['A'] }))
   await button(page, 'Design Plate').waitFor()
-  await frame(page).getByRole('button', { name: 'Add body' }).click()
-  await page.getByText('Not downloaded').waitFor()
+  await addBody(page)
   await choose('Broken.json', '{"nope')
-  await page.getByRole('dialog', { name: 'Discard changes to Plate?' }).waitFor()
-  await button(page, 'Discard changes').click()
   await page.getByText('Could not open Broken.json (your current design is unchanged): not a design file.').waitFor()
   await button(page, 'Design Plate').waitFor()
-  await frame(page).getByText('2 bodies').waitFor()
+  await bodies(page, 2)
+  await chip(page, 'Saved on this device')
 })
 
 await check('real progress from the loading element, and a queued choice', async (page) => {
@@ -168,11 +189,14 @@ await check('the editor stops answering, then is reopened', async (page) => {
   await newDesign(page)
 })
 
-await check('the editor stops', async (page) => {
-  await newDesign(page)
-  await frame(page).getByRole('button', { name: 'Add body' }).click()
+await check('the editor stops: the saved work comes back on reopen', async (page) => {
+  await savedDesign(page)
   await frame(page).getByRole('button', { name: 'Stop' }).click()
-  await page.getByText('Changes since your last download cannot be recovered if you reopen it.').waitFor()
+  await page.getByText(/^Your work from .+ is safe\.$/).waitFor({ timeout: 30_000 })
+  await button(page, 'Reopen').click()
+  await button(page, 'Design Untitled').waitFor()
+  await bodies(page, 1)
+  await chip(page, 'Saved on this device')
 })
 
 await check('the editor refuses calls', async (page) => {
@@ -182,14 +206,94 @@ await check('the editor refuses calls', async (page) => {
   await page.getByText('Could not undo: the fake editor was told to fail.').waitFor()
 })
 
-await check('the editor refuses a save', async (page) => {
+await check('edit, kill the page, reopen: what was older than 4 s is back', async (page) => {
+  await savedDesign(page)
+  // Edits that never pause, so only the 4 s rule can save them.
+  const added = [Date.now()]
+  while (Date.now() - added[0] < 9000) {
+    await addBody(page)
+    added.push(Date.now())
+    await page.waitForTimeout(400)
+  }
+  const killed = Date.now()
+  const context = page.context()
+  const cdp = await context.newCDPSession(page)
+  // The renderer dies: no unload, no pagehide, no chance to flush.
+  const crashed = page.waitForEvent('crash')
+  cdp.send('Page.crash').catch(() => {})
+  await crashed
+  const next = await context.newPage()
+  await next.goto(url)
+  // One second of slack for a loaded machine.
+  const owed = added.filter((at) => killed - at > 5000).length
+  assert.ok(owed > 3, 'the run was too short to show anything')
+  await card(next, 'Untitled').click()
+  await button(next, 'Design Untitled').waitFor({ timeout: 20_000 })
+  await next.waitForFunction(() => document.querySelector('iframe.editor-frame').contentWindow.fake?.model.bodies().length)
+  const back = await next.evaluate(() => document.querySelector('iframe.editor-frame').contentWindow.fake.model.bodies().length)
+  console.log('     %d bodies added, %d owed, %d back', added.length, owed, back)
+  assert.ok(back >= owed && back <= added.length, `${back} back, ${owed} owed`)
+})
+
+await check('out of space: said at once, offered as a download, saved when there is room', async (page) => {
+  await savedDesign(page)
+  const restore = await fillDisk(page)
+  await addBody(page)
+  await chip(page, 'Not saved')
+  await page.getByRole('alert').filter({ hasText: 'Untitled is not saved. This browser is out of space.' }).waitFor()
+  const [download] = await Promise.all([page.waitForEvent('download'), button(page, 'Download design').click()])
+  assert.match(readFileSync(await download.path(), 'utf8'), /"Body 1","Body 2"/)
+  await button(page, 'Design Untitled').click()
+  await page.getByRole('menuitem', { name: 'New design' }).click()
+  await page.getByRole('dialog', { name: 'Untitled is not saved' }).waitFor()
+  await button(page, 'Cancel').click()
+  await restore()
+  await addBody(page)
+  await chip(page, 'Saved on this device')
+  await page.getByText('is not saved.').waitFor({ state: 'detached' })
+})
+
+await check('a second tab is refused, then takes over with the last edit', async (page) => {
+  await savedDesign(page)
+  const other = await page.context().newPage()
+  await other.goto(url)
+  await card(other, 'Untitled').click()
+  await other.getByRole('dialog', { name: 'Untitled is open in another tab' }).waitFor()
+  await addBody(page)
+  await button(other, 'Take over').click()
+  await button(other, 'Design Untitled').waitFor({ timeout: 20_000 })
+  await bodies(other, 2)
+  await page.getByText('Untitled is now open in another tab.').waitFor()
+  assert.equal(await page.evaluate(() => document.querySelector('.editor-mount').inert), true)
+})
+
+await check('storage cleared while open: said, and the open design written again', async (page) => {
+  await savedDesign(page)
+  await page.evaluate(() => new Promise((resolve) => {
+    indexedDB.deleteDatabase('muon3d-cad:drafts').onsuccess = resolve
+  }))
+  await page.getByText(/storage was cleared.*is being saved again/).waitFor({ timeout: 15_000 })
+  await chip(page, 'Saved on this device')
+  await button(page, 'Muon CAD home').click()
+  await card(page, 'Untitled').waitFor()
+})
+
+await check('a browser that keeps nothing says so', async (page) => {
+  await page.addInitScript(() => { IDBFactory.prototype.open = () => { throw new DOMException('no', 'SecurityError') } })
+  await page.reload()
+  await page.getByRole('heading', { name: 'Saved designs cannot be read' }).waitFor()
   await newDesign(page)
-  await frame(page).getByRole('button', { name: 'Add body' }).click()
-  await page.getByText('Not downloaded').waitFor()
-  await frame(page).getByRole('button', { name: 'Refuse save' }).click()
-  await Promise.all([page.waitForEvent('download'), button(page, 'Download').click()])
-  await page.getByText(/changed while it was saving/).waitFor()
-  await page.getByText('Not downloaded').waitFor()
+  await addBody(page)
+  await page.getByRole('alert').filter({ hasText: 'This browser will not keep designs.' }).waitFor()
+})
+
+await check('closing asks only when the draft is behind', async (page) => {
+  await savedDesign(page)
+  const asks = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+  assert.equal(await asks(), false)
+  await addBody(page)
+  await page.locator('.save-state.editing').waitFor()
+  assert.equal(await asks(), true)
 })
 
 await check('no page parameter reaches the frame', async (page) => {
@@ -254,6 +358,64 @@ if (existsSync(join(web, 'dist/index.html')) && (!only || only.test('built shell
 }
 
 if (shots) {
+  for (const theme of ['dark', 'light']) {
+    await check(`screenshots of recovery ${theme}`, async (page) => {
+      const sizes = { wide: [1280, 720], middle: [840, 650], narrow: [390, 844] }
+      const every = async (view) => {
+        for (const [name, [width, height]] of Object.entries(sizes)) {
+          await page.setViewportSize({ width, height })
+          await page.screenshot({ path: join(shots, `${width}x${height}-${theme}-${view}.png`) })
+        }
+        await page.setViewportSize({ width: 1280, height: 720 })
+      }
+      await savedDesign(page)
+      const restore = await fillDisk(page)
+      await addBody(page)
+      await page.getByText('This browser is out of space.').waitFor()
+      await every('full-disk')
+      await button(page, 'Muon CAD home').click()
+      await every('full-disk-home')
+      await button(page, 'New design').click()
+      await page.getByRole('dialog', { name: 'Untitled is not saved' }).waitFor()
+      await every('unsaved-dialog')
+      await button(page, 'Cancel').click()
+      // The design that could not be saved is still the one in the editor.
+      await restore()
+      await addBody(page)
+      await chip(page, 'Saved on this device')
+
+      const other = await page.context().newPage()
+      await other.goto(url)
+      await card(other, 'Untitled').waitFor()
+      for (const [name, [width, height]] of Object.entries(sizes)) {
+        if (name === 'narrow') continue
+        await other.setViewportSize({ width, height })
+        await card(other, 'Untitled').click()
+        await other.getByRole('dialog').waitFor()
+        await other.screenshot({ path: join(shots, `${width}x${height}-${theme}-second-tab.png`) })
+        await button(other, 'Cancel').click()
+      }
+      await other.close()
+
+      await button(page, 'Muon CAD home').click()
+      await button(page, 'More for Untitled').click()
+      await every('card-menu')
+      await page.getByRole('menuitem', { name: 'Earlier copies…' }).click()
+      await every('earlier-copies')
+      await button(page, 'Close').click()
+      await button(page, 'More for Untitled').click()
+      await page.getByRole('menuitem', { name: 'Delete…' }).click()
+      await every('delete')
+      await button(page, 'Cancel').click()
+      await button(page, 'Settings').click()
+      await every('storage-settings')
+      await page.keyboard.press('Escape')
+      await page.addInitScript(() => { IDBFactory.prototype.open = () => { throw new DOMException('no', 'SecurityError') } })
+      await page.reload()
+      await page.getByRole('heading', { name: 'Saved designs cannot be read' }).waitFor()
+      await every('unreadable')
+    }, { theme })
+  }
   for (const [width, height] of [[1280, 720], [840, 650], [390, 844]]) {
     for (const theme of ['dark', 'light']) {
       const size = { width, height, theme }
@@ -275,12 +437,14 @@ if (shots) {
         await button(page, 'New design').click()
         await shot(page, 'queued')
         await button(page, 'Design Untitled').waitFor({ timeout: 20_000 })
-        await frame(page).getByRole('button', { name: 'Add body' }).click()
-        await page.getByText('Not downloaded').waitFor()
+        await addBody(page)
+        await chip(page, 'Editing')
+        await shot(page, 'editor-editing')
+        await chip(page, 'Saved on this device')
         await shot(page, 'editor')
         await button(page, 'Muon CAD home').click()
         await shot(page, 'home-open-design')
-        await page.locator('button.card').click()
+        await card(page, 'Untitled').click()
         await button(page, 'Settings').click()
         await shot(page, 'settings')
         await page.keyboard.press('Escape')
@@ -293,9 +457,10 @@ if (shots) {
         await Promise.all([page.waitForEvent('download'), button(page, 'Download').click()])
         await page.getByText('Downloaded Untitled.sc.').waitFor()
         await shot(page, 'downloaded')
-        await frame(page).getByRole('button', { name: 'Add body' }).click()
+        await addBody(page)
+        await chip(page, 'Saved on this device')
         await frame(page).getByRole('button', { name: 'Stop' }).click()
-        await page.getByRole('heading', { name: 'The editor stopped' }).waitFor()
+        await page.getByRole('heading', { name: 'The editor stopped' }).waitFor({ timeout: 30_000 })
         await shot(page, 'stopped')
       }, { ...size, storage: { ms: '4000' } })
       if (width < 768) continue
